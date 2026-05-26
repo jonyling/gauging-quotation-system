@@ -1,0 +1,50 @@
+# Datasheet harvest configuration
+# GA hosts many PDFs under /weblinks/ and /attachment_files/ (often not directory-listed).
+
+gauging:
+  base_url: https://www.gauging.com.sg
+  crawl_start_pages:
+    - https://www.gauging.com.sg/brand.php
+    - https://www.gauging.com.sg/product.php
+    - https://www.gauging.com.sg/index.php
+  pdf_path_prefixes:
+    - /weblinks/
+    - /attachment_files/
+  # max_pages is a safety cap on HTML pages visited, not a datasheet target.
+  # Use null for no page-count cap; same-domain + max_depth still limit crawling.
+  max_pages: null
+  max_depth: 5
+  request_delay_seconds: 0.15
+
+# Curated PDFs from GA index (always attempted)
+seed_urls:
+  - https://www.gauging.com.sg/weblinks/SUP-P300%20Datasheet.pdf
+  - https://www.gauging.com.sg/weblinks/SUP-RD9xx%20Manual.pdf
+  - https://www.gauging.com.sg/weblinks/SUP-TDS7001%20Datasheet.pdf
+  - https://www.gauging.com.sg/weblinks/SUP-Y290%20Datasheet.pdf
+  - https://www.gauging.com.sg/weblinks/PD6928-HA%20ProtEX+%20Datasheet.pdf
+  - https://www.gauging.com.sg/weblinks/PD9000%20ConsoliDator+%20Manual.pdf
+  - https://www.gauging.com.sg/weblinks/PD743%20Sabre%20T%20Manual.pdf
+  - https://www.gauging.com.sg/weblinks/Fluidwell/ACCESSORIES-DATA-EN-V2507.pdf
+  - "https://www.gauging.com.sg/weblinks/G&A Brochure_2024.pdf"
+
+# Principal fallback: public document landing pages (manual curation).
+# Full auto-scrape of principal sites is unreliable (login, JS, robots).
+# Add direct PDF URLs under known_pdfs when you find them.
+principals:
+  siemens:
+    brand_names: [Siemens, SITRANS, SIPART, SIWAREX]
+    portal_url: https://www.siemens.com/global/en/products/automation/process-instrumentation.html
+    known_pdfs: []
+  precision_digital:
+    brand_names: [Precision Digital, ProtEX, PD6928, ConsoliDator]
+    portal_url: https://www.predig.com/
+    known_pdfs: []
+  emerson_rosemount:
+    brand_names: [Rosemount, Emerson, TankRadar, TankMaster]
+    portal_url: https://www.emerson.com/en-us/automation/measurement-instrumentation
+    known_pdfs: []
+  supmea:
+    brand_names: [SUP, Supmea]
+    portal_url: https://www.supmea.com/
+    known_pdfs: []

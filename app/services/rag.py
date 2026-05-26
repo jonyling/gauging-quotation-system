@@ -1,0 +1,304 @@
+"""RAG over product datasheets — local embeddings + vector store on disk."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+from app.core.config import Settings
+from app.models.schemas import ProductMatch
+
+logger = logging.getLogger(__name__)
+
+SUPPORTED_EXTENSIONS = {".txt", ".md", ".pdf"}
+
+
+class RAGService:
+    """Index and search datasheet text under data/datasheets/."""
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.datasheets_dir = Path(settings.datasheets_dir)
+        self.store_dir = Path(settings.vector_store_dir)
+        self.store_dir.mkdir(parents=True, exist_ok=True)
+        self._index_path = self.store_dir / "index.json"
+        self._metadata_path = self.store_dir / "metadata.json"
+        self._embeddings: np.ndarray | None = None
+        self._chunks: list[dict] = []
+        self._model = None
+
+    def _load_embedder(self):
+        if self._model is None:
+            from sentence_transformers import SentenceTransformer
+
+            self._model = SentenceTransformer(self.settings.embedding_model)
+        return self._model
+
+    def _read_file(self, path: Path) -> str:
+        if path.suffix.lower() == ".pdf":
+            try:
+                from pypdf import PdfReader
+
+                reader = PdfReader(str(path))
+                return "\n".join(page.extract_text() or "" for page in reader.pages)
+            except Exception as exc:
+                logger.warning("PDF read failed %s: %s", path, exc)
+                return ""
+        return path.read_text(encoding="utf-8", errors="ignore")
+
+    def _chunk_text(self, text: str, source: str, product_code: str) -> list[dict]:
+        """Split text into overlapping chunks for retrieval."""
+        text = re.sub(r"\n{3,}", "\n\n", text.strip())
+        if not text:
+            return []
+
+        # Infer product code from filename if not in body
+        if not product_code:
+            stem = Path(source).stem
+            product_code = stem.split("_")[0] if "_" in stem else stem
+
+        chunk_size = 600
+        overlap = 120
+        chunks = []
+        start = 0
+        while start < len(text):
+            end = min(start + chunk_size, len(text))
+            chunk = text[start:end]
+            chunks.append(
+                {
+                    "text": chunk,
+                    "source": source,
+                    "product_code": product_code,
+                    "title": Path(source).stem.replace("_", " "),
+                }
+            )
+            if end >= len(text):
+                break
+            start = end - overlap
+        return chunks
+
+    def _guess_product_code(self, filename: str) -> str:
+        """Extract model code from filename (SUP-P300, PD6928, GS8532-EX, etc.)."""
+        base = Path(filename).stem
+        # Strip leading timestamp prefix from GA attachment_files downloads
+        base = re.sub(r"^\d{10,}_", "", base)
+        patterns = [
+            r"(SUP-[A-Z0-9]+)",
+            r"(PD\d{4}[A-Z0-9-]*)",
+            r"(SITRANS-[A-Z0-9\s]+)",
+            r"(GS\d{4}-?EX)",
+            r"(CZLB[A-Z0-9-]*)",
+            r"([A-Z]{2,6}-[A-Z0-9]{2,8})",
+        ]
+        upper = base.upper()
+        for pat in patterns:
+            m = re.search(pat, upper, re.I)
+            if m:
+                return m.group(1).strip().replace(" ", "-")[:40]
+        return base[:48]
+
+    def _is_product_datasheet(self, path: Path) -> bool:
+        """Skip index/catalog markdown used for navigation only."""
+        name = path.stem.upper()
+        if name.startswith("00_INDEX") or name.startswith("INDEX_"):
+            return False
+        return True
+
+    def list_datasheet_files(self) -> list[Path]:
+        if not self.datasheets_dir.exists():
+            return []
+        files = []
+        for ext in SUPPORTED_EXTENSIONS:
+            files.extend(self.datasheets_dir.rglob(f"*{ext}"))
+        filtered = [
+            p
+            for p in files
+            if self._is_product_datasheet(p)
+            and "downloaded_pdf" not in p.parts
+        ]
+
+        # Keep PDFs in the canonical folder for audit/reference, but avoid
+        # indexing a PDF when its extracted .txt/.md companion is available.
+        by_stem: dict[str, Path] = {}
+        priority = {".txt": 0, ".md": 1, ".pdf": 2}
+        for path in sorted(filtered):
+            key = path.stem.lower()
+            existing = by_stem.get(key)
+            if existing is None or priority.get(path.suffix.lower(), 9) < priority.get(
+                existing.suffix.lower(), 9
+            ):
+                by_stem[key] = path
+
+        return sorted(by_stem.values())
+
+    def index_is_stale(self) -> bool:
+        """True when datasheets changed since index.json was written."""
+        files = self.list_datasheet_files()
+        if not files:
+            return bool(self._index_path.exists())
+        if not self._index_path.exists():
+            return True
+        index_mtime = self._index_path.stat().st_mtime
+        newest = max(p.stat().st_mtime for p in files)
+        return newest > index_mtime
+
+    def build_index(self, force: bool = False) -> int:
+        """Embed all datasheets; persist index to data/vector_store/."""
+        files = self.list_datasheet_files()
+        if not files:
+            logger.info("No datasheets found in %s", self.datasheets_dir)
+            self._chunks = []
+            self._embeddings = None
+            return 0
+
+        if not force and self._index_path.exists() and not self.index_is_stale():
+            self._load_index()
+            if self._chunks:
+                return len(self._chunks)
+        if self.index_is_stale():
+            logger.info("RAG index stale — rebuilding from datasheets")
+
+        all_chunks: list[dict] = []
+        min_chars = 80
+        for path in files:
+            text = self._read_file(path)
+            if len(text.strip()) < min_chars:
+                logger.debug("Skip short/empty: %s", path.name)
+                continue
+            code = self._guess_product_code(path.name)
+            rel = str(path.relative_to(self.datasheets_dir))
+            all_chunks.extend(self._chunk_text(text, rel, code))
+
+        if not all_chunks:
+            return 0
+
+        model = self._load_embedder()
+        texts = [c["text"] for c in all_chunks]
+        embeddings = model.encode(texts, show_progress_bar=False)
+
+        self._chunks = all_chunks
+        self._embeddings = np.array(embeddings, dtype=np.float32)
+
+        payload = {
+            "chunks": all_chunks,
+            "embeddings": self._embeddings.tolist(),
+        }
+        self._index_path.write_text(json.dumps(payload), encoding="utf-8")
+        self._write_metadata(len(files), len(all_chunks))
+        return len(all_chunks)
+
+    def _write_metadata(self, datasheet_count: int, chunk_count: int) -> None:
+        metadata = {
+            "datasheet_count": datasheet_count,
+            "chunk_count": chunk_count,
+            "built_at": datetime.now(timezone.utc).isoformat(),
+        }
+        self._metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+
+    def get_index_metadata(self) -> dict:
+        """Read lightweight RAG metadata without loading the vector index."""
+        if not self._metadata_path.exists():
+            return {}
+        try:
+            return json.loads(self._metadata_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            logger.warning("Could not load vector metadata: %s", exc)
+            return {}
+
+    def _load_index(self) -> None:
+        if not self._index_path.exists():
+            return
+        try:
+            data = json.loads(self._index_path.read_text(encoding="utf-8"))
+            self._chunks = data.get("chunks", [])
+            emb = data.get("embeddings")
+            self._embeddings = np.array(emb, dtype=np.float32) if emb else None
+        except Exception as exc:
+            logger.warning("Could not load vector index: %s", exc)
+
+    def search(self, query: str, top_k: int | None = None) -> list[ProductMatch]:
+        """Semantic search; falls back to keyword overlap if index empty."""
+        top_k = top_k or self.settings.rag_top_k
+        if not self._chunks:
+            self.build_index()
+
+        if not self._chunks:
+            return self._keyword_fallback(query, top_k)
+
+        model = self._load_embedder()
+        if self._embeddings is None or len(self._embeddings) == 0:
+            return self._keyword_fallback(query, top_k)
+
+        q_emb = model.encode([query], show_progress_bar=False)[0]
+        q_norm = np.linalg.norm(q_emb) + 1e-9
+        scores = (self._embeddings @ q_emb) / (
+            np.linalg.norm(self._embeddings, axis=1) * q_norm + 1e-9
+        )
+
+        # Best chunk per source file (avoid collapsing unlike products with weak codes)
+        best_by_source: dict[str, tuple[int, float]] = {}
+        for idx, score in enumerate(scores):
+            source = self._chunks[idx]["source"]
+            if source not in best_by_source or score > best_by_source[source][1]:
+                best_by_source[source] = (idx, float(score))
+
+        ranked = sorted(best_by_source.values(), key=lambda x: x[1], reverse=True)[:top_k]
+        results = []
+        for idx, score in ranked:
+            c = self._chunks[idx]
+            results.append(
+                ProductMatch(
+                    product_code=c["product_code"],
+                    title=c["title"],
+                    relevance_score=round(score, 4),
+                    excerpt=c["text"][:900].replace("\n", " "),
+                    source_file=c["source"],
+                )
+            )
+        return results
+
+    def _keyword_fallback(self, query: str, top_k: int) -> list[ProductMatch]:
+        """Simple overlap when embeddings unavailable."""
+        files = self.list_datasheet_files()
+        query_terms = set(re.findall(r"\w+", query.lower()))
+        scored: list[tuple[float, Path]] = []
+
+        for path in files:
+            text = self._read_file(path).lower()
+            hits = sum(1 for t in query_terms if t in text)
+            if hits:
+                scored.append((hits / max(len(query_terms), 1), path))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+        out = []
+        for score, path in scored[:top_k]:
+            rel = str(path.relative_to(self.datasheets_dir))
+            code = self._guess_product_code(path.name)
+            excerpt = self._read_file(path)[:400].replace("\n", " ")
+            out.append(
+                ProductMatch(
+                    product_code=code,
+                    title=path.stem.replace("_", " "),
+                    relevance_score=round(score, 4),
+                    excerpt=excerpt,
+                    source_file=rel,
+                )
+            )
+        return out
+
+    def format_context_for_llm(self, matches: list[ProductMatch], max_chars: int = 6000) -> str:
+        """Build datasheet-grounded context block for downstream agents."""
+        parts = []
+        for m in matches:
+            parts.append(
+                f"### {m.product_code} — {m.title}\n"
+                f"Source: {m.source_file} (relevance {m.relevance_score})\n"
+                f"{m.excerpt}\n"
+            )
+        text = "\n".join(parts)
+        return text[:max_chars]

@@ -1,0 +1,16 @@
+product_code,description,unit_price,currency,brand,notes
+SUP-P300,Supmea Pressure Transmitter 0.2% FS 4-20mA,450.00,SGD,SUP,INTERNAL_DEMO_ONLY
+PD6928,Precision Digital ProtEX Flow Totalizer Ex d,1200.00,SGD,Precision Digital,INTERNAL_DEMO_ONLY
+SITRANS-P300,Siemens SITRANS P300 Pressure (placeholder),890.00,SGD,Siemens,INTERNAL_DEMO_ONLY
+SITRANS-P320,Siemens SITRANS P320 Pressure HART,920.00,SGD,Siemens,INTERNAL_DEMO_ONLY
+SITRANS-FM MAG 5100W,Siemens Magflow 5100W (placeholder),2400.00,SGD,Siemens,INTERNAL_DEMO_ONLY
+SITRANS-LR250,Siemens Radar Level LR250 (placeholder),1850.00,SGD,Siemens,INTERNAL_DEMO_ONLY
+ROSEMOUNT-3051,Rosemount 3051 Pressure (placeholder),1100.00,SGD,Emerson,INTERNAL_DEMO_ONLY
+ROSEMOUNT-5408,Rosemount 5408 Non-Contacting Radar Level,3200.00,SGD,Emerson,INTERNAL_DEMO_ONLY
+CONSOLIDATOR+,Precision Digital ConsoliDator+ Multivariable,980.00,SGD,Precision Digital,INTERNAL_DEMO_ONLY
+FLUIDWELL-D13,Fluidwell D13 Batch/Flow Indicator,620.00,SGD,Fluidwell,INTERNAL_DEMO_ONLY
+CONTREC-515,Contrec 515 Flow Computer (placeholder),1450.00,SGD,Contrec,INTERNAL_DEMO_ONLY
+LEAKWISE-S5,Leakwise Oil-on-Water Detector S5 (placeholder),5500.00,SGD,Leakwise,INTERNAL_DEMO_ONLY
+NOSHOK-PT,NoShok Pressure Transmitter (placeholder),380.00,SGD,Noshok,INTERNAL_DEMO_ONLY
+LABKOTEC-8000,Labkotec Level Gauge 8000 Series (placeholder),2100.00,SGD,Labkotec,INTERNAL_DEMO_ONLY
+BARTON-3520,Barton Chart Recorder 3520 (placeholder),2800.00,SGD,Cameron,INTERNAL_DEMO_ONLY
