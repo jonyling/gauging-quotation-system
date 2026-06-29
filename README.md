@@ -1,177 +1,187 @@
-# Gauging & Automation — Proposal & Quotation System
+# IA Distributor Proposal System
 
-Multi-agent internal tool for **Gauging & Automation (Singapore)** to turn customer RFQs into datasheet-backed product matches, priced line items, and draft proposals. Built with **FastAPI**, **Streamlit**, **xAI Grok**, and optional **Hermes Agent**.
+**Gauging & Automation (Singapore)** — internal AI-assisted quotation tool that turns customer RFQs into datasheet-backed product recommendations, draft line items, and proposal documents.
+
+> **Status: MVP / pilot** — End-to-end flow works (RFQ → RAG → pricing → draft proposal/PDF). Product catalog and pricing are partly automated and need human curation per brand (starting with Siemens). Suitable for project pitch and iterative development.
+
+**Repository:** [github.com/jonyling/gauging-quotation-system](https://github.com/jonyling/gauging-quotation-system)
+
+---
+
+## Problem & value
+
+Distributor sales engineers spend significant time on:
+
+- Matching RFQs to the right instruments across many principals (Siemens, Rosemount, Supmea, Precision Digital, etc.)
+- Finding specs in scattered PDF datasheets
+- Building BOMs and commercial proposals
+
+This system aims to **accelerate the first draft**: structured intake, semantic search over a local datasheet library, pseudo/real pricing, and a customer-ready proposal narrative (plus optional PDF).
+
+---
+
+## What works today (demo-ready)
+
+| Capability | Status |
+|------------|--------|
+| Chat-style RFQ intake (Streamlit) | Working |
+| Multi-agent pipeline (FastAPI) | Working |
+| RAG over ~500+ GA-hosted datasheets | Working |
+| Product code catalog (auto-extracted) | Working — needs brand curation |
+| Pseudo list prices + margin model | Working — demo data |
+| Draft proposal text + PDF | Working |
+| Datasheet harvest from gauging.com.sg | Working |
+| Grok 4.3 via xAI | Working (optional `XAI_API_KEY`) |
+| Hermes Agent | Optional — not required for demo |
+
+**Example demo RFQ**
+
+> Need 2× pressure transmitters, 0–10 bar, 4–20 mA, Zone 2. Also a flow totalizer with LCD for skid metering.
+
+Or (tank / FPSO):
+
+> De-watering system for 25 tanks on an FPSO — please quote.
+
+---
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    UI[Streamlit main.py] --> API[FastAPI app/]
+    UI[Streamlit] --> API[FastAPI]
     API --> ORCH[QuoteOrchestrator]
-    ORCH --> A1[Requirements Intake]
-    ORCH --> A2[Product Matching RAG]
+    ORCH --> A1[Intake]
+    ORCH --> A2[RAG Match]
     ORCH --> A3[Pricing]
     ORCH --> A4[Solution Design]
-    ORCH --> A5[Proposal Generator]
-    A2 --> RAG[data/datasheets]
-    A3 --> PL[data/price_lists]
-    A5 --> PDF[data/proposals]
+    ORCH --> A5[Proposal]
+    A2 --> DS[(data/datasheets)]
+    A3 --> PL[(data/price_lists)]
+    A5 --> PDF[(data/proposals)]
 ```
 
-| Component | Path |
-|-----------|------|
-| Streamlit UI | `main.py` |
-| FastAPI backend | `app/main.py` |
-| Agents | `agents/` |
-| Hermes config | `config/hermes.yaml` |
-| Datasheets (RAG) | `data/datasheets/` |
-| Price lists | `data/price_lists/` |
-| Generated PDFs | `data/proposals/` |
+| Layer | Tech |
+|-------|------|
+| UI | Streamlit |
+| API | FastAPI |
+| LLM | xAI Grok 4.3 (OpenAI-compatible client) |
+| RAG | sentence-transformers + local vector index |
+| PDF | ReportLab |
+| Agents | Sequential pipeline in `agents/` (Hermes optional) |
+
+---
 
 ## Quick start
 
-### 1. Python environment
-
-Use **one** environment for both API and Streamlit (e.g. your `nvidia_project` conda env):
+### 1. Environment
 
 ```powershell
-cd 16_IA-Distributor_Proposal-system
-conda activate nvidia_project
+cd gauging-quotation-system
+conda activate nvidia_project   # or your venv
 pip install -r requirements.txt
 ```
 
-If uvicorn fails with `ModuleNotFoundError: No module named 'reportlab'`, you installed
-packages in a different env — run `pip install -r requirements.txt` in the env where you
-run `uvicorn`.
+### 2. Configuration
 
-### 2. Environment variables
-
-```bash
+```powershell
 copy .env.example .env
 ```
 
-Edit `.env` and set `XAI_API_KEY` from [xAI Console](https://console.x.ai/) for Grok-powered agents. The pipeline still runs without it (rule-based intake + local RAG).
+Set `XAI_API_KEY` from [xAI Console](https://console.x.ai/) for richer intake and proposal text. Without it, rule-based intake and local RAG still run.
 
-### 3. Seed product datasheets
-
-Copy existing extracts from `gauging-datasheets/`:
-
-```bash
-python scripts/seed_datasheets.py
-```
-
-Or manually place `.txt`, `.md`, or `.pdf` files under `data/datasheets/`.
-
-### 4. Start backend
+### 3. Start backend (terminal 1)
 
 ```powershell
-conda activate nvidia_project   # or your env
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Or: `.\scripts\run_api.ps1` (installs missing deps, then starts the server)
+API docs: http://127.0.0.1:8000/docs
 
-Open API docs: http://127.0.0.1:8000/docs
+### 4. Start UI (terminal 2)
 
-### 5. Start Streamlit UI
-
-In a second terminal:
-
-```bash
+```powershell
 streamlit run main.py
 ```
 
-### 6. Try an example RFQ
+Open http://localhost:8501 — sidebar should show **API connected** and RAG chunk count.
 
-In the chat input:
+---
 
-> Need 2x pressure transmitters, 0–10 bar, 4–20 mA, stainless diaphragm, Zone 2. Also a flow totalizer for skid metering, LCD display.
+## Data pipeline (maintainers)
 
-You should see parsed requirements, RAG-matched products (e.g. SUP-P300, PD6928), line items from `data/price_lists/sample_prices.csv`, solution summary, and proposal draft.
+| Step | Command |
+|------|---------|
+| Harvest datasheets from GA website | `python scripts/harvest_datasheets.py` |
+| Consolidate into `data/datasheets/` | `python scripts/consolidate_datasheets.py` |
+| Rebuild RAG index | `python scripts/rebuild_rag.py` |
+| Build product catalog | `python scripts/build_product_catalog.py` |
+| Generate pseudo prices | `python scripts/generate_pseudo_prices.py` |
 
-## API endpoints
+Brand knowledge (human + interview): see `siemens_brand_knowledge.md` as the Siemens template.
+
+---
+
+## API (selected)
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/health` | Service status, datasheet/price list counts |
-| POST | `/api/quote/draft` | Full multi-agent pipeline |
-| POST | `/api/rag/reindex` | Rebuild embedding index |
-| GET | `/api/products/search?q=...` | Semantic product search |
+| GET | `/api/health` | Service + RAG status |
+| POST | `/api/quote/draft` | Full quote pipeline |
+| POST | `/api/rag/reindex` | Rebuild embeddings |
+| GET | `/api/products/search?q=` | Semantic search |
+| GET | `/api/products/catalog` | Product-code database |
+| POST | `/api/datasheets/harvest` | Crawl GA site for PDFs |
 
-## Agents
-
-1. **Requirements Intake** — structured fields from free text (Grok or rules).
-2. **Product Matching & RAG** — semantic search over datasheets.
-3. **Pricing** — Excel/CSV price list lookup.
-4. **Solution Design** — BOM and scope narrative.
-5. **Proposal Generator** — customer-facing draft; optional PDF via ReportLab.
-
-Orchestration: `agents/orchestrator.py` (sequential pipeline). Set `HERMES_ENABLED=true` to delegate intake to [Hermes Agent](https://github.com/NousResearch/hermes-agent) when installed.
-
-## Hermes Agent (optional — not required)
-
-**You do not need Hermes** for this project. The built-in `QuoteOrchestrator` already runs all five agents using **Grok 4.3 via xAI** when `XAI_API_KEY` is set.
-
-Hermes is only needed if you want Nous Research’s full agent runtime (persistent memory, sub-agents, messaging gateway).
-
-### Why the install failed on Windows
-
-The official installer is a **bash** script (`install.sh`). In PowerShell:
-
-- `curl` is an alias for `Invoke-WebRequest` (not Unix `curl -fsSL`)
-- `irm ... | iex` pipes **bash syntax** into PowerShell, which causes parse errors like `Missing '(' after 'if'`
-
-### Windows options (if you still want Hermes)
-
-1. **Recommended:** Use **WSL2** (Ubuntu), then run the bash installer there.
-2. Or install via pip inside your conda env (large dependency tree):
-   ```bash
-   pip install git+https://github.com/NousResearch/hermes-agent.git
-   ```
-3. Then set in `.env`: `HERMES_ENABLED=true` and restart the API.
-
-Tune behavior in `config/hermes.yaml`.
-
-## Price lists
-
-Place distributor files in `data/price_lists/`:
-
-- **CSV / Excel** with columns such as `product_code`, `description`, `unit_price`, `currency`
-- Aliases supported: `part_no`, `sku`, `price`, `list_price`
-
-## PDF proposals
-
-Enable **Generate PDF proposal** in the Streamlit sidebar, or POST with `"generate_pdf": true`. Output path is returned in `pdf_path` under `data/proposals/`.
+---
 
 ## Project layout
 
 ```
-├── main.py                 # Streamlit UI
-├── app/
-│   ├── main.py             # FastAPI app
-│   ├── api/routes/quote.py
-│   ├── core/config.py
-│   ├── models/schemas.py
-│   └── services/           # RAG, pricing, LLM, PDF
-├── agents/                 # Five agents + orchestrator
-├── config/hermes.yaml
+├── main.py                      # Streamlit UI
+├── app/                         # FastAPI, services, models
+├── agents/                      # Intake, RAG, pricing, design, proposal
+├── config/                      # Hermes, datasheet crawl settings
 ├── data/
-│   ├── datasheets/
-│   ├── price_lists/
-│   ├── proposals/
-│   └── vector_store/
-├── scripts/seed_datasheets.py
-├── requirements.txt
-└── .env.example
+│   ├── datasheets/              # Canonical RAG source (PDF + extracted .txt)
+│   ├── products/                # product_catalog.csv / .json
+│   ├── price_lists/             # CSV pseudo/real prices
+│   ├── proposals/               # Generated PDFs (gitignored)
+│   └── vector_store/            # Embedding index (metadata only in git)
+├── scripts/                     # harvest, consolidate, rebuild_rag, catalog, prices
+├── gauging-datasheets/          # Reference index + seed extracts
+└── siemens_brand_knowledge.md   # Curated brand template (in progress)
 ```
 
-## Extending
+---
 
-- Add datasheets → run **Rebuild RAG index** in sidebar or `POST /api/rag/reindex`.
-- Add agents by subclassing `agents/base.py` and registering in `QuoteOrchestrator`.
-- Swap orchestration to LangGraph using `langgraph` (listed in `requirements.txt`) for parallel branches.
-- Wire brand/category metadata from `00_INDEX_Brands_and_Categories.md` into RAG chunk metadata.
+## Known limitations (honest MVP scope)
+
+- **Product codes & prices** are partly heuristic; realistic quoting needs per-brand curation (Siemens first).
+- **Siemens datasheets** are under-represented vs GA site crawl; principal PDFs often need manual URLs or separate harvest.
+- **First quote after API restart** can take ~1 minute (RAG index load); subsequent quotes are faster.
+- **Hermes** is wired but optional; default path uses built-in orchestrator + Grok.
+- **Not production-hardened**: auth, audit trail, ERP integration, and formal approval workflow are out of scope for this pilot.
+
+---
+
+## Roadmap (post-pitch)
+
+1. Interview-driven **Siemens** brand catalog → gold standard for other principals  
+2. Curated price lists from distributor Excel (replace pseudo CSV)  
+3. Brand Knowledge Interviewer in Streamlit  
+4. Stronger application/industry tagging in RAG metadata  
+5. Branded PDF template (logo, T&C, validity)  
+6. Optional Hermes for offline catalog maintenance only  
+
+---
+
+## Security
+
+- Never commit `.env` or API keys (see `.gitignore`).
+- Rotate keys if exposed in chat or logs.
+
+---
 
 ## License
 
-Internal use — Gauging & Automation Pte Ltd.
+Internal use — **Gauging & Automation Pte Ltd**.
