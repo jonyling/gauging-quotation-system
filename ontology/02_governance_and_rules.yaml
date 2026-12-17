@@ -1,0 +1,157 @@
+# Gauging & Automation Pte. Ltd. — SI-OS Governance, Business Rules & Guardrails (v1.0)
+# Deterministic operational rules enforced by the SI-OS before any quote is finalized or sent.
+
+governance_version: "1.0.0"
+last_validated: "2026-12-17"
+
+# ---------------------------------------------------------------------------
+# 1. DATA CLASSIFICATION & LLM ISOLATION BOUNDARY
+# ---------------------------------------------------------------------------
+data_tiers:
+  Tier_1_Customer_Safe:
+    description: "Public datasheets, product specs, customer sell prices, commercial proposals, T&Cs."
+    internal_access: "All G&A staff"
+    external_llm_allowed: true
+    customer_output_allowed: true
+
+  Tier_2_Internal_Operational:
+    description: "RFQ-Reg.xlsx, Quotation-List_2026.xlsx, standard principal price lists/discounts ({Principal}-PL-YYYY.xlsx), standard Costing_Customer_YYYYMMDD.xlsx."
+    internal_access: "All G&A staff (per current company norm)"
+    external_llm_allowed: false  # Standard buy costs & discounts stay in local deterministic Python/Excel layer
+    customer_output_allowed: false
+    implementation_rule: >
+      PricingService computes net_buy_cost and gross_margin_pct locally in Python.
+      Strip cost_price, distributor_discount_pct, quote_total_cost, and quote_gross_margin_pct
+      before passing context to SolutionDesignAgent or ProposalGeneratorAgent.
+
+  Tier_3_Restricted_Executive:
+    description: "Special project discounts, negotiated principal special net buy rates, executive bid strategy."
+    internal_access: "General Manager + designated Project Lead only"
+    external_llm_allowed: false
+    customer_output_allowed: false
+    implementation_rule: >
+      Any CostingSheet or PrincipalPriceBook row flagged is_special_project_discount=true
+      must be stored in a separate access-controlled store and excluded from general team views
+      and all LLM contexts.
+
+# ---------------------------------------------------------------------------
+# 2. MANDATORY HUMAN APPROVAL GATES
+# ---------------------------------------------------------------------------
+approval_gates:
+  - gate_id: GATE-COMM-GP25
+    name: "GM Commercial Margin Approval"
+    trigger_condition: "CostingSheet.calculated_gross_margin_pct < 25.0"
+    approver_role: "General_Manager"
+    action_when_triggered: >
+      Block final PDF release. Route CostingSheet summary (GP%, competitive context from Outdoor Sales,
+      and strategic account notes) to GM for explicit Approve / Revise decision.
+    bypass_allowed: false
+
+  - gate_id: GATE-TECH-LARGE-SYS
+    name: "GM Technical Sign-Off for Large Projects & Integrated Systems"
+    trigger_condition: >
+      RFQ.application_context.is_large_project_or_system == true
+      OR SolutionPillar in [PIL-02-GREEN-FUEL]
+      OR ProductSKU.sil_rating in [SIL2, SIL3]
+      OR ProductSKU.measurement_category in [Tank_Gauging, Radioactive_Nucleonic]
+    approver_role: "General_Manager"
+    action_when_triggered: >
+      Require GM technical review and sign-off on system architecture, compliance envelope
+      (ATEX/IECEx/SIL 2/API 2350/NEA), and scope exclusions before quote issuance.
+    bypass_allowed: false
+
+# ---------------------------------------------------------------------------
+# 3. ANTI-OVER-SPECIFICATION & CONTEXT COMPLETENESS GATE
+#    Directly resolves G&A's 3 diagnosed RFQ-to-Quote pain points:
+#      (1) Quoting most technically convenient without project/customer context
+#      (2) Applying blind standard pricing without Outdoor Sales communication
+#      (3) Defensively quoting the most technically safe (over-engineered) product
+# ---------------------------------------------------------------------------
+context_completeness_rules:
+  - rule_id: CTX-01-OUTDOOR-HANDSHAKE
+    name: "Mandatory Outdoor Sales Commercial Handshake"
+    trigger_condition: >
+      RFQ.commercial_context.outdoor_sales_briefed == false
+      OR RFQ.commercial_context.price_sensitivity == "Unknown"
+      OR RFQ.commercial_context.project_stage == "Unknown"
+    agent_behavior: >
+      Pause single-SKU blind pricing. Generate a 30-second Outdoor Sales Brief Card
+      (max 4 bullet questions: Budgetary vs Active Tender? Price-sensitive or Spec-driven?
+      Competitors known? Account strategic priority / cross-sell opportunity?).
+      Do NOT silently default to standard markup without flagging "Unverified Commercial Context".
+
+  - rule_id: CTX-02-ANTI-OVERSPEC
+    name: "Anti-Over-Specification Sizing Guardrail"
+    trigger_condition: >
+      RFQ.application_context.process_medium == ""
+      OR RFQ.application_context.hazardous_area == "Unknown"
+      OR RFQ.application_context.operating_pressure_temp == ""
+    agent_behavior: >
+      Do NOT silently quote the highest-cost / most conservative SKU as the only line item.
+      Instead:
+      (a) List exact missing process specs and generate concise clarification questions; AND
+      (b) If a budgetary draft is urgently needed, present tiered options:
+          Option A: Fit-for-Purpose / Standard Industrial (explicitly stating assumptions),
+          Option B: High-Spec / Conservative (explaining what extra risk it covers and price delta).
+
+  - rule_id: CTX-03-ANTI-CONVENIENCE
+    name: "Cross-Principal Fit Check (Prevent 'Most Convenient' Default)"
+    trigger_condition: "Always active during ProductMatchingAgent run"
+    agent_behavior: >
+      Compare at least 2 candidate families/principals when multiple principals cover the category
+      (e.g., Siemens vs Supmea vs Noshok for pressure; Precision Digital vs Fluidwell for totalizers),
+      justifying selection on application fit, approvals, lead time, and commercial positioning —
+      never merely first-hit retrieval convenience.
+
+# ---------------------------------------------------------------------------
+# 4. STRATEGIC REJUVENATION CROSS-SELL TRIGGERS
+# ---------------------------------------------------------------------------
+cross_sell_rules:
+  - rule_id: XSELL-01-DC-AUDIT
+    target_pillar: PIL-01-DC-AUDIT
+    trigger_condition: >
+      Customer.industry_vertical in [Data_Centre, Commercial_HVAC]
+      OR RFQ mentions ["chilled water", "CDU", "BTU", "PUE", "PUB", "liquid cooling"]
+    recommended_addon: >
+      Attach optional line item: Fixed-Fee Chilled-Water / Liquid-Cooling Verification Audit
+      (leveraging G&A Contrec BTU & portable clamp-on ultrasonic flow gear) + Annual AMC path.
+
+  - rule_id: XSELL-02-CARBON-MRV
+    target_pillar: PIL-03-COMPLIANCE
+    trigger_condition: >
+      Customer.industry_vertical in [Oil_Gas_Terminal, Petrochemical, Power_Utilities]
+      AND RFQ mentions ["fuel gas", "boiler", "steam", "flow meter", "calibration", "carbon"]
+    recommended_addon: >
+      Flag for Outdoor Sales: Offer Annual Carbon-Audit Metering Uncertainty Health Check
+      aligned to Singapore Carbon Tax MRV readiness.
+
+  - rule_id: XSELL-03-NEA-NUCLEONIC
+    target_pillar: PIL-03-COMPLIANCE
+    trigger_condition: >
+      RFQ mentions ["Berthold", "nucleonic", "radioactive", "gamma", "density gauge", "tunnelling", "MRT"]
+    recommended_addon: >
+      Bundle turnkey NEA Licensing, RSO Advisory, Commissioning & End-of-Life Disposal Retainer
+      (or short-term EaaS rental skid for tunnelling/shutdown packages).
+
+  - rule_id: XSELL-04-GREEN-FUEL-SAFETY
+    target_pillar: PIL-02-GREEN-FUEL
+    trigger_condition: >
+      RFQ mentions ["tank gauging", "ammonia", "hydrogen", "methanol", "SAF", "overfill", "API 2350", "FPSO"]
+    recommended_addon: >
+      Recommend integrated Tank Safety Package (Rosemount Tank Gauging + SIL 2 IHLA +
+      JISKOOT sampling / toxic gas detection) under G&A BCA engineering scope.
+
+# ---------------------------------------------------------------------------
+# 5. AI OUTPUT VERIFICATION & ACCEPTANCE CRITERIA (DURABLE SKILLS ALIGNED)
+# ---------------------------------------------------------------------------
+output_verification_acceptance_criteria:
+  - id: VER-01
+    check: "Every proposed SKU cites its source datasheet filename and exact spec match (range, output, Ex/SIL)."
+  - id: VER-02
+    check: "No Tier 2/Tier 3 cost, discount %, or GP% figure appears anywhere in customer-facing proposal text or PDF."
+  - id: VER-03
+    check: "If GP < 25% or Large Project/System flag is true, GM approval status is explicitly recorded before release."
+  - id: VER-04
+    check: "Commercial context from Outdoor Sales is captured, or missing context is visibly flagged with clarifying questions."
+  - id: VER-05
+    check: "Regulatory/moat claims used in proposals match verified_internal or verified_regulatory status."

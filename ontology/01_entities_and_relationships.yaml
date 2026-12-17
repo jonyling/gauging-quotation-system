@@ -1,0 +1,279 @@
+# Gauging & Automation Pte. Ltd. — SI-OS Core Ontology Schema (v1.0)
+# Machine-readable entity, relationship, and Excel-mapping specification.
+# Covers Layer 1 (Strategic Moats & Pillars), Layer 2 (Commercial/Technical Objects),
+# and Layer 3 (RFQ-to-Quote Kinetic Lifecycle).
+
+ontology_version: "1.0.0"
+organization: "Gauging & Automation Pte. Ltd."
+anchor_value_stream: "rfq_to_quote"
+last_validated: "2026-12-17"
+
+# ---------------------------------------------------------------------------
+# LAYER 1: STRATEGIC, REGULATORY & MOAT ENTITIES (WHY CUSTOMERS BUY)
+# ---------------------------------------------------------------------------
+strategic_entities:
+  CompanyMoat:
+    description: "Verified enduring organizational assets that differentiate G&A from commodity box-movers."
+    attributes:
+      moat_id: string
+      name: string
+      category: enum[license, certification, equipment, domain_track_record]
+      verification_status: enum[verified_internal, verified_regulatory, hypothesis_to_verify]
+      owner_function: enum[GM, Service, Project_Management, Indoor_Sales, Outdoor_Sales, Finance_Admin]
+    instances:
+      - moat_id: MOAT-NEA-RAD
+        name: "NEA Radioactive Source Import, Handling, RSO & Disposal License"
+        category: license
+        verification_status: verified_internal
+        owner_function: Service
+      - moat_id: MOAT-BCA-ISO
+        name: "BCA Contractor Status (Million-Dollar Packages) & ISO 9001 / ISO 45001"
+        category: certification
+        verification_status: verified_internal
+        owner_function: GM
+      - moat_id: MOAT-BTU-CLAMP
+        name: "Portable Clamp-On Ultrasonic Flow & Contrec BTU Verification Gear + Service Team"
+        category: equipment
+        verification_status: verified_internal
+        owner_function: Service
+      - moat_id: MOAT-JI-SIL2
+        name: "SIL 2 / Rosemount Tank Gauging Expertise & 35+ Years Jurong Island HSE Credentials"
+        category: domain_track_record
+        verification_status: verified_internal
+        owner_function: Project_Management
+
+  RegulatoryFramework:
+    description: "External statutory standards and market mandates driving non-discretionary customer spend."
+    attributes:
+      framework_id: string
+      name: string
+      jurisdiction: string
+      verification_status: enum[verified_internal, verified_regulatory, hypothesis_to_verify]
+      compliance_driver: string
+      target_verticals: list[string]
+    instances:
+      - framework_id: REG-IMDA-DC
+        name: "IMDA Green Data Centre Roadmap (PUE 1.25-1.3 / SS 715:2025 / Green Mark Platinum)"
+        jurisdiction: "Singapore"
+        verification_status: hypothesis_to_verify
+        compliance_driver: "Thermal efficiency verification and liquid-cooling CDU metering accuracy"
+        target_verticals: ["Data_Centre", "Commercial_HVAC"]
+      - framework_id: REG-PUB-WEP
+        name: "PUB Water Efficiency Plan & Mandatory Sub-Metering (>=60,000 m3/yr)"
+        jurisdiction: "Singapore"
+        verification_status: hypothesis_to_verify
+        compliance_driver: "Mandatory sub-metering at key water points for large consumers"
+        target_verticals: ["Data_Centre", "Water_Wastewater", "Pharma_Biomed"]
+      - framework_id: REG-MPA-TR148
+        name: "MPA / EnterpriseSG TR 148 Ammonia Bunkering & Custody Transfer"
+        jurisdiction: "Singapore"
+        verification_status: hypothesis_to_verify
+        compliance_driver: "High-hazard custody transfer, safety envelopes, and overfill protection"
+        target_verticals: ["Green_Fuels", "Oil_Gas_Terminal", "Marine_FPSO"]
+      - framework_id: REG-SG-CARBON
+        name: "Singapore Carbon Tax MRV (>=25,000 tCO2e/yr taxable facilities)"
+        jurisdiction: "Singapore"
+        verification_status: hypothesis_to_verify
+        compliance_driver: "Auditable fuel/process flow metering accuracy and uncertainty verification"
+        target_verticals: ["Oil_Gas_Terminal", "Petrochemical", "Power_Utilities"]
+      - framework_id: REG-API2350-SIL2
+        name: "API 2350 Overfill Prevention & IEC 61508/61511 SIL 2"
+        jurisdiction: "International / Singapore"
+        verification_status: verified_internal
+        compliance_driver: "Independent High Level Alarm (IHLA) and tank farm safety compliance"
+        target_verticals: ["Oil_Gas_Terminal", "Green_Fuels", "Petrochemical", "Marine_FPSO"]
+      - framework_id: REG-NEA-RAD
+        name: "NEA Radiation Protection Act (Nucleonic Source Licensing & Disposal)"
+        jurisdiction: "Singapore"
+        verification_status: verified_internal
+        compliance_driver: "Legal custody, commissioning, RSO oversight, and end-of-life disposal"
+        target_verticals: ["Infrastructure_MRT", "Petrochemical", "Oil_Gas_Terminal"]
+
+  SolutionPillar:
+    description: "Repeatable outcome packages that convert commodity SKU inquiries into higher-margin solutions or recurring contracts."
+    attributes:
+      pillar_id: string
+      name: string
+      commercial_models: list[enum[One_Off_Supply, Fixed_Fee_Audit, Turnkey_BCA_Package, Annual_AMC_Retainer, EaaS_Subscription]]
+      leveraged_moats: list[string]
+      regulatory_drivers: list[string]
+      trigger_keywords: list[string]
+    instances:
+      - pillar_id: PIL-01-DC-AUDIT
+        name: "Data Centre Liquid Cooling & Thermal/Water Verification"
+        commercial_models: [Fixed_Fee_Audit, Annual_AMC_Retainer, Turnkey_BCA_Package]
+        leveraged_moats: [MOAT-BTU-CLAMP, MOAT-BCA-ISO]
+        regulatory_drivers: [REG-IMDA-DC, REG-PUB-WEP]
+        trigger_keywords: ["data centre", "CDU", "chilled water", "BTU", "PUE", "liquid cooling", "PUB sub-metering", "dew point", "leak detection"]
+      - pillar_id: PIL-02-GREEN-FUEL
+        name: "Green Fuels, Ammonia Bunkering & Tank Safety Instrumentation"
+        commercial_models: [Turnkey_BCA_Package, Annual_AMC_Retainer]
+        leveraged_moats: [MOAT-JI-SIL2, MOAT-BCA-ISO]
+        regulatory_drivers: [REG-MPA-TR148, REG-API2350-SIL2]
+        trigger_keywords: ["tank gauging", "FPSO", "ammonia", "hydrogen", "methanol", "SAF", "SIL 2", "IHLA", "overfill", "API 2350", "custody transfer", "Jurong Island"]
+      - pillar_id: PIL-03-COMPLIANCE
+        name: "Compliance-as-a-Service (Carbon Tax MRV, NEA Nucleonic Desk & EaaS)"
+        commercial_models: [Fixed_Fee_Audit, Annual_AMC_Retainer, EaaS_Subscription]
+        leveraged_moats: [MOAT-NEA-RAD, MOAT-BTU-CLAMP, MOAT-BCA-ISO]
+        regulatory_drivers: [REG-SG-CARBON, REG-NEA-RAD]
+        trigger_keywords: ["carbon tax", "MRV", "uncertainty", "fuel gas", "boiler flow", "calibration", "Berthold", "nucleonic", "radioactive", "gamma", "LTA", "MRT", "tunnelling", "rental"]
+      - pillar_id: PIL-04-IIOT
+        name: "Brownfield IIoT Retrofit & Managed Monitoring"
+        commercial_models: [Turnkey_BCA_Package, EaaS_Subscription, Annual_AMC_Retainer]
+        leveraged_moats: [MOAT-BTU-CLAMP, MOAT-JI-SIL2]
+        regulatory_drivers: [REG-IMDA-DC, REG-PUB-WEP]
+        trigger_keywords: ["4-20mA", "Modbus", "HART", "MQTT", "LoRaWAN", "remote monitoring", "oil-on-water", "Leakwise", "separator alarm"]
+      - pillar_id: PIL-05-CORE-SUPPLY
+        name: "Core Process Instrumentation Supply"
+        commercial_models: [One_Off_Supply]
+        leveraged_moats: [MOAT-BCA-ISO]
+        regulatory_drivers: []
+        trigger_keywords: ["pressure transmitter", "flow meter", "level switch", "temperature", "positioner", "panel meter", "totalizer", "manifold"]
+
+# ---------------------------------------------------------------------------
+# LAYER 2: CORE COMMERCIAL & TECHNICAL ENTITIES (MAPPED TO EXCEL)
+# ---------------------------------------------------------------------------
+core_entities:
+  Customer:
+    data_tier: Tier_2_Internal
+    attributes:
+      customer_id: string
+      company_name: string
+      customer_type: enum[End_User, EPC_Contractor, System_Integrator, OEM, Government_GLC]
+      industry_vertical: enum[Oil_Gas_Terminal, Petrochemical, Marine_FPSO, Green_Fuels, Data_Centre, Water_Wastewater, Pharma_Biomed, Power_Utilities, Infrastructure_MRT, Commercial_HVAC, General_Industrial]
+      account_tier: enum[Strategic, Repeat, Standard, New_Lead]
+      outdoor_sales_owner: string
+      payment_terms: string
+      credit_status: enum[Approved, Hold, COD]
+
+  SiteAsset:
+    data_tier: Tier_2_Internal
+    attributes:
+      site_id: string
+      customer_id: ref[Customer]
+      location_name: string
+      zone_classification: enum[Safe_Area, Zone_0, Zone_1, Zone_2, Class_I_Div_1, Class_I_Div_2, Unknown]
+      asset_type: enum[Storage_Tank, FPSO_Vessel, Pipeline_Skid, CDU_Chilled_Water, Boiler_Fuel_Line, TBM_Tunnel, Separator_Pit, Process_Plant]
+      jurong_island_pass_required: boolean
+
+  Principal:
+    data_tier: Tier_1_Public
+    attributes:
+      principal_id: string
+      brand_name: string
+      strategic_tier: enum[Core_Strategic, Secondary, Occasional]
+      price_book_file_pattern: string # e.g. "Siemens-PL-2026.xlsx"
+      brand_knowledge_file: string    # e.g. "siemens_brand_knowledge.md"
+      direct_singapore_competition_risk: enum[High, Medium, Low]
+
+  ProductSKU:
+    data_tier: Tier_1_Public
+    attributes:
+      product_code: string
+      principal_id: ref[Principal]
+      family: string
+      measurement_category: enum[Flow, Level, Pressure, Temperature, Tank_Gauging, Analyser, Radioactive_Nucleonic, Panel_Meter_Controller, Valve_Positioner, Safety_Protection, Accessory_Manifold, IIoT_Gateway, Service_Audit]
+      datasheet_path: string
+      hazardous_approvals: list[string]
+      sil_rating: enum[None, SIL1, SIL2, SIL3]
+      positioning_tier: enum[Fit_For_Purpose, Standard_Industrial, High_Spec_Critical]
+      requires_factory_sizing: boolean
+      typical_accessories: list[string]
+
+  PrincipalPriceBook:
+    data_tier: Tier_2_Internal_Or_Tier_3_Restricted
+    excel_source: "{Principal}-PL-{YYYY}.xlsx (e.g., Siemens-PL-2026.xlsx)"
+    attributes:
+      price_entry_id: string
+      principal_id: ref[Principal]
+      product_code: ref[ProductSKU]
+      currency: string
+      list_price: number
+      standard_distributor_discount_pct: number   # Tier 2 (Internal team)
+      is_special_project_discount: boolean        # If true -> Tier 3 RESTRICTED (GM/Lead only)
+      special_discount_pct: number                # Tier 3 RESTRICTED
+      net_buy_cost: number                        # Deterministic local calculation only
+      valid_until: date
+      typical_lead_time_weeks: number
+
+# ---------------------------------------------------------------------------
+# LAYER 3: KINETIC WORKFLOW ENTITIES (RFQ-TO-QUOTE ANCHOR SLICE)
+# ---------------------------------------------------------------------------
+workflow_entities:
+  RFQ:
+    data_tier: Tier_2_Internal
+    excel_source: "RFQ-Reg.xlsx"
+    attributes:
+      rfq_id: string
+      received_date: date
+      due_date: date
+      intake_channel: enum[enquiry_inbox, outdoor_sales_direct, gm_direct]
+      customer_id: ref[Customer]
+      site_id: ref[SiteAsset]
+      assigned_outdoor_sales: string
+      assigned_indoor_sales: string
+      raw_requirements_text: string
+      # --- CONTEXT COMPLETENESS GATE (Solves Pain Points 1, 2 & 3) ---
+      application_context:
+        process_medium: string
+        operating_pressure_temp: string
+        hazardous_area: enum[Safe_Area, Zone_0, Zone_1, Zone_2, Unknown]
+        accuracy_or_compliance_need: string
+        is_large_project_or_system: boolean
+      commercial_context:
+        outdoor_sales_briefed: boolean
+        project_stage: enum[Budgetary, Active_Tender, Urgent_Replacement, Repeat_Spare, Unknown]
+        price_sensitivity: enum[High_Competitive, Balanced, Spec_Driven, Unknown]
+        known_competitors_or_target_price: string
+        strategic_account_notes: string
+      context_completeness_status: enum[Complete, Needs_Outdoor_Sales_Input, Needs_Customer_Clarification]
+      detected_solution_pillars: list[ref[SolutionPillar]]
+      status: enum[Logged, Context_Review, Sizing_In_Progress, Costing, Pending_GM_Approval, Quoted, Closed_No_Bid]
+
+  CostingSheet:
+    data_tier: Tier_2_Internal_Or_Tier_3_Restricted
+    excel_source: "Costing_Customer_YYYYMMDD.xlsx"
+    attributes:
+      costing_id: string
+      rfq_id: ref[RFQ]
+      contains_special_project_discount: boolean  # True -> elevate file to Tier 3 Restricted
+      fx_rate_to_sgd: number
+      freight_and_handling_sgd: number
+      total_buy_cost_sgd: number                  # Local deterministic calc; NEVER sent to LLM
+      total_sell_price_sgd: number
+      calculated_gross_margin_pct: number         # (sell - cost) / sell * 100
+      requires_gm_commercial_approval: boolean    # Rule: true if calculated_gross_margin_pct < 25.0
+      requires_gm_technical_signoff: boolean      # Rule: true if RFQ.is_large_project_or_system == true
+      gm_approval_status: enum[Not_Required, Pending, Approved, Revisions_Requested]
+
+  Quotation:
+    data_tier: Tier_1_Public_Output_From_Tier_2_Register
+    excel_source: "Quotation-List_2026.xlsx"
+    attributes:
+      quote_no: string
+      revision: string
+      rfq_id: ref[RFQ]
+      costing_id: ref[CostingSheet]
+      issue_date: date
+      validity_days: integer
+      commercial_model: enum[One_Off_Supply, Fixed_Fee_Audit, Turnkey_BCA_Package, Annual_AMC_Retainer, EaaS_Subscription]
+      options_presented: list[enum[Fit_For_Purpose, Standard_Recommended, High_Spec_Critical, Value_Add_Audit_Or_AMC]]
+      total_sell_value_sgd: number
+      pdf_path: string
+      outcome_status: enum[Sent, Follow_Up, Negotiating, Won, Lost, Cancelled]
+      win_loss_reason: string
+
+# ---------------------------------------------------------------------------
+# RELATIONSHIPS (GRAPH EDGES)
+# ---------------------------------------------------------------------------
+relationships:
+  - { from: Customer, to: SiteAsset, edge: OWNS_OR_OPERATES }
+  - { from: Customer, to: RFQ, edge: ISSUES }
+  - { from: RFQ, to: SolutionPillar, edge: QUALIFIES_FOR }
+  - { from: SolutionPillar, to: CompanyMoat, edge: LEVERAGES }
+  - { from: SolutionPillar, to: RegulatoryFramework, edge: DRIVEN_BY }
+  - { from: Principal, to: ProductSKU, edge: MANUFACTURES }
+  - { from: PrincipalPriceBook, to: ProductSKU, edge: PRICES }
+  - { from: RFQ, to: CostingSheet, edge: COSTED_BY }
+  - { from: CostingSheet, to: Quotation, edge: PRODUCES }
+  - { from: Quotation, to: ProductSKU, edge: PROPOSES_LINE_ITEM }
