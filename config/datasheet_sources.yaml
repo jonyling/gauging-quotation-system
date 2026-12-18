@@ -4,6 +4,8 @@
 gauging:
   base_url: https://www.gauging.com.sg
   crawl_start_pages:
+    - https://www.gauging.com.sg/home
+    - https://www.gauging.com.sg/page/site-map
     - https://www.gauging.com.sg/brand.php
     - https://www.gauging.com.sg/product.php
     - https://www.gauging.com.sg/index.php
