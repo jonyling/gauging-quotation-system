@@ -308,34 +308,43 @@ class RAGService:
     )
 
     def _keyword_fallback(self, query: str, top_k: int) -> list[ProductMatch]:
-        """Stopword-filtered, title-boosted keyword search when embeddings unavailable."""
-        files = self.list_datasheet_files()
+        """Fast stopword-filtered, title-boosted keyword search using cached word sets."""
         raw_terms = re.findall(r"[a-z0-9]{3,}", query.lower())
         query_terms = {t for t in raw_terms if t not in self._STOPWORDS}
         if not query_terms:
             return []
 
-        scored: list[tuple[float, Path]] = []
+        if not hasattr(self, "_keyword_cache"):
+            self._keyword_cache: list[tuple[Path, str, set[str], str]] = []
+            for path in self.list_datasheet_files():
+                # Skip unextracted binary PDFs during live keyword fallback to avoid multi-minute pypdf stalls
+                if path.suffix.lower() == ".pdf":
+                    continue
+                raw_text = path.read_text(encoding="utf-8", errors="ignore")
+                if len(raw_text.strip()) < 40:
+                    continue
+                words = set(re.findall(r"[a-z0-9]{3,}", raw_text.lower()))
+                excerpt = raw_text[:400].replace("\n", " ")
+                self._keyword_cache.append((path, path.stem.lower(), words, excerpt))
+
+        scored: list[tuple[float, Path, str]] = []
         denom = max(len(query_terms), 1)
-        for path in files:
-            title_lower = path.stem.lower()
-            text = self._read_file(path).lower()
+        for path, title_lower, doc_words, excerpt in self._keyword_cache:
             title_hits = sum(1 for t in query_terms if t in title_lower)
-            body_hits = sum(1 for t in query_terms if re.search(rf"\b{re.escape(t)}\b", text))
+            body_hits = len(query_terms & doc_words)
             if body_hits == 0 and title_hits == 0:
                 continue
             # Require at least 2 domain-term hits (or a direct title match) to avoid random manuals
             if title_hits == 0 and body_hits < 2:
                 continue
             weighted = (body_hits + 2.5 * title_hits) / (denom + 2.5)
-            scored.append((min(weighted, 1.0), path))
+            scored.append((min(weighted, 1.0), path, excerpt))
 
         scored.sort(key=lambda x: x[0], reverse=True)
         out = []
-        for score, path in scored[:top_k]:
+        for score, path, excerpt in scored[:top_k]:
             rel = str(path.relative_to(self.datasheets_dir))
             code = self._guess_product_code(path.name)
-            excerpt = self._read_file(path)[:400].replace("\n", " ")
             out.append(
                 ProductMatch(
                     product_code=code,
