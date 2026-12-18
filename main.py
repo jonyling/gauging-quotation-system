@@ -115,14 +115,10 @@ with st.sidebar:
         st.warning("Start backend: `uvicorn app.main:app --reload`")
 
 
-def _kpi_card(label: str, value: str, accent: str = "#38BDF8") -> str:
-    return (
-        f'<div style="background:#111A2E;border:1px solid #1E293B;border-top:3px solid {accent};'
-        f'border-radius:10px;padding:12px 14px;margin-bottom:8px;">'
-        f'<div style="font-size:12px;color:#94A3B8;text-transform:uppercase;letter-spacing:0.04em;">{label}</div>'
-        f'<div style="font-size:18px;font-weight:700;color:#F8FAFC;margin-top:4px;">{value}</div>'
-        f"</div>"
-    )
+def _render_kpi_card(container, label: str, value: str, badge: str = "") -> None:
+    with container.container(border=True):
+        st.caption(label.upper())
+        st.markdown(f"#### {badge} {value}".strip())
 
 
 # Chat history
@@ -164,36 +160,27 @@ if prompt := st.chat_input("Describe customer requirements (instruments, range, 
             if gov:
                 st.markdown("### 🛡️ SI-OS Ontology Governance Cockpit")
                 c1, c2, c3, c4 = st.columns(4)
-                c1.markdown(
-                    _kpi_card("Routing Dept", gov.get("routing_department", "Indoor Sales"), "#38BDF8"),
-                    unsafe_allow_html=True,
+                _render_kpi_card(c1, "Routing Dept", gov.get("routing_department", "Indoor Sales"), "🧭")
+                _render_kpi_card(
+                    c2,
+                    "Required GP Floor",
+                    f"≥ {gov.get('required_gp_floor_pct', 25.0):.0f}%",
+                    "📊",
                 )
-                c2.markdown(
-                    _kpi_card(
-                        "Required GP Floor",
-                        f"≥ {gov.get('required_gp_floor_pct', 25.0):.0f}%",
-                        "#F59E0B",
-                    ),
-                    unsafe_allow_html=True,
-                )
-                c3.markdown(
-                    _kpi_card(
-                        "Data Isolation",
-                        "Tier 3 Restricted"
-                        if "Tier_3" in gov.get("data_tier", "")
-                        else "Tier 2 · LLM Isolated",
-                        "#10B981",
-                    ),
-                    unsafe_allow_html=True,
+                _render_kpi_card(
+                    c3,
+                    "Data Isolation",
+                    "Tier 3 Restricted"
+                    if "Tier_3" in gov.get("data_tier", "")
+                    else "Tier 2 · LLM Isolated",
+                    "🔒",
                 )
                 blocked = bool(gov.get("release_blocked"))
-                c4.markdown(
-                    _kpi_card(
-                        "Release Status",
-                        "BLOCKED (Draft)" if blocked else "CLEAR TO SEND",
-                        "#EF4444" if blocked else "#10B981",
-                    ),
-                    unsafe_allow_html=True,
+                _render_kpi_card(
+                    c4,
+                    "Release Status",
+                    "BLOCKED (Draft)" if blocked else "CLEAR TO SEND",
+                    "🚫" if blocked else "✅",
                 )
 
                 if gov.get("pdf_watermark"):
@@ -298,13 +285,13 @@ if prompt := st.chat_input("Describe customer requirements (instruments, range, 
                     if data.get("subtotal") is not None
                     else "TBD"
                 )
-                k1.markdown(_kpi_card("Quote Subtotal (Sell)", sub_val, "#38BDF8"), unsafe_allow_html=True)
+                _render_kpi_card(k1, "Quote Subtotal (Sell)", sub_val, "💰")
                 gp_val = (
                     f"{meta['quote_gross_margin_pct']:.1f}%"
                     if meta.get("quote_gross_margin_pct") is not None
                     else "Restricted / TBD"
                 )
-                k2.markdown(_kpi_card("Est. Gross Margin (Internal)", gp_val, "#F59E0B"), unsafe_allow_html=True)
+                _render_kpi_card(k2, "Est. Gross Margin (Internal)", gp_val, "📈")
 
             st.markdown("**Solution summary**")
             st.markdown(data.get("solution_summary", ""))
