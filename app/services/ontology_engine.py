@@ -436,6 +436,67 @@ class OntologyEngine:
 
         return alerts, cross_principal_note
 
+    def quarantine_physics_excluded_matches(
+        self,
+        requirements_text: str,
+        matched_products: list[ProductMatch],
+    ) -> tuple[list[ProductMatch], list[ProductMatch], list[PhysicsGuardrailAlert], str]:
+        """Run physics guardrails BEFORE pricing and quarantine invalid SKUs out of the BOM."""
+        physics_alerts, cross_principal_note = self.evaluate_engineering_physics(
+            requirements_text, matched_products
+        )
+        excluded_codes: set[str] = set()
+        for alert in physics_alerts:
+            excluded_codes.update(alert.flagged_product_codes)
+
+        surviving: list[ProductMatch] = []
+        excluded: list[ProductMatch] = []
+        for m in matched_products:
+            if m.product_code in excluded_codes:
+                excluded.append(m)
+            else:
+                surviving.append(m)
+
+        if excluded:
+            logger.warning(
+                "Physics quarantine removed %d invalid SKU(s) before pricing: %s",
+                len(excluded),
+                [m.product_code for m in excluded],
+            )
+        return surviving, excluded, physics_alerts, cross_principal_note
+
+    @staticmethod
+    def detect_catalog_coverage_gap(
+        requirements_text: str,
+        surviving_matches: list[ProductMatch],
+        physics_alerts: list[PhysicsGuardrailAlert],
+    ) -> str | None:
+        """Detect when local datasheets lack the required measurement technology (e.g., Coriolis/Oval Wheel)."""
+        lower = requirements_text.lower()
+        needs_coriolis_or_pd = any(
+            a.rule_id in ("ENG-PHYS-01-LOW-COND", "ENG-PHYS-02-VISCOUS") for a in physics_alerts
+        )
+        if needs_coriolis_or_pd:
+            tech_markers = ("coriolis", "oval wheel", "positive displacement", "mass flow", "sitrans fc")
+            has_suitable = any(
+                any(t in f"{m.product_code} {m.title} {m.excerpt}".lower() for t in tech_markers)
+                for m in surviving_matches
+            )
+            if not has_suitable:
+                return (
+                    "CATALOG COVERAGE GAP: Local datasheet library currently has NO Coriolis Mass Flow "
+                    "or Oval Wheel / Positive Displacement meter datasheets matching low-conductivity / "
+                    "viscous flow requirements. Do NOT substitute panel indicators or level monitors — "
+                    "obtain principal datasheets & factory sizing (Siemens SITRANS FC, Bopp & Reuther, "
+                    "or Sensia Measurement)."
+                )
+        if "flow" in lower and not surviving_matches:
+            return (
+                "CATALOG COVERAGE GAP: No suitable flowmeter datasheets survived RAG + physics "
+                "filtering. Source principal datasheet and factory sizing before quoting."
+            )
+        return None
+
     def detect_cross_sell_and_moats(
         self,
         request: QuoteRequest,
@@ -477,14 +538,23 @@ class OntologyEngine:
         structured_req: StructuredRequirements,
         matched_products: list[ProductMatch],
         internal_costing: dict[str, Any] | None = None,
+        excluded_products: list[ProductMatch] | None = None,
+        precomputed_physics: tuple[list[PhysicsGuardrailAlert], str] | None = None,
     ) -> OntologyGovernanceReport:
         """Run full deterministic Ontology evaluation and produce OntologyGovernanceReport."""
         routing_dept, is_systems, gp_floor = self.classify_and_route(request, structured_req)
         context_status, outdoor_brief, eng_clarifications = self.evaluate_context_completeness(
             request, structured_req
         )
-        physics_alerts, cross_principal_note = self.evaluate_engineering_physics(
-            request.requirements_text, matched_products
+        if precomputed_physics is not None:
+            physics_alerts, cross_principal_note = precomputed_physics
+        else:
+            physics_alerts, cross_principal_note = self.evaluate_engineering_physics(
+                request.requirements_text, matched_products
+            )
+        quarantined = list(excluded_products or [])
+        catalog_gap = self.detect_catalog_coverage_gap(
+            request.requirements_text, matched_products, physics_alerts
         )
         cross_sell, moats = self.detect_cross_sell_and_moats(request, structured_req)
 
@@ -572,8 +642,11 @@ class OntologyEngine:
                 )
             )
 
-        release_blocked = bool(triggers) or (context_status != "Complete") or any(
-            a.severity == "CRITICAL" for a in physics_alerts
+        release_blocked = (
+            bool(triggers)
+            or (context_status != "Complete")
+            or bool(catalog_gap)
+            or any(a.severity == "CRITICAL" for a in physics_alerts)
         )
         pdf_watermark = (
             "INTERNAL DRAFT — DO NOT SEND TO CUSTOMER (PENDING GM APPROVAL / CONTEXT)"
@@ -582,10 +655,11 @@ class OntologyEngine:
         )
 
         logger.info(
-            "Ontology governance evaluated: dept=%s, gp_floor=%.1f%%, tier=%s, triggers=%d, blocked=%s",
+            "Ontology governance evaluated: dept=%s, gp_floor=%.1f%%, tier=%s, quarantined=%d, triggers=%d, blocked=%s",
             routing_dept,
             gp_floor,
             data_tier,
+            len(quarantined),
             len(triggers),
             release_blocked,
         )
@@ -600,6 +674,8 @@ class OntologyEngine:
             outdoor_sales_brief_card=outdoor_brief,
             engineering_clarifications=eng_clarifications,
             physics_alerts=physics_alerts,
+            excluded_products=quarantined,
+            catalog_gap_alert=catalog_gap,
             cross_principal_note=cross_principal_note,
             cross_sell_opportunities=cross_sell,
             leveraged_moats=moats,
@@ -654,9 +730,14 @@ class OntologyEngine:
             f"Routing Department: {report.routing_department}",
             f"Context Status: {report.context_status}",
         ]
+        if report.catalog_gap_alert:
+            sections.append(f"Catalog Coverage Alert:\n- {report.catalog_gap_alert}")
         if report.physics_alerts:
             lines = [f"- [{a.severity}] {a.title}: {a.message}" for a in report.physics_alerts]
             sections.append("Engineering Physics Guardrails:\n" + "\n".join(lines))
+        if report.excluded_products:
+            ex_codes = ", ".join(p.product_code for p in report.excluded_products)
+            sections.append(f"Quarantined / Physics-Excluded SKUs (DO NOT QUOTE): {ex_codes}")
         if report.engineering_clarifications:
             lines = [f"- {q}" for q in report.engineering_clarifications]
             sections.append("Required Technical Clarifications (DO NOT over-specify blindly):\n" + "\n".join(lines))

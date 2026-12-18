@@ -61,19 +61,36 @@ class QuoteOrchestrator:
             "metadata": {"engine": "hermes" if self.settings.hermes_enabled else "sequential"},
         }
 
-        # Phase A: Intake, RAG product retrieval, and deterministic local pricing
-        for agent in (self.intake, self.matching, self.pricing_agent):
+        # Phase A1: Intake & RAG product retrieval
+        for agent in (self.intake, self.matching):
             logger.info("Running agent: %s", agent.name)
             updates = agent.run(context)
             context.update(updates)
 
-        # Phase B: Deterministic SI-OS Ontology evaluation (routing, gates, physics, cross-sell)
+        # Phase A2: Pre-Pricing Physics Quarantine (remove physically invalid SKUs before costing!)
+        raw_matches = context.get("matched_products", [])
+        surviving_matches, excluded_matches, physics_alerts, cross_principal_note = (
+            self.ontology.quarantine_physics_excluded_matches(
+                request.requirements_text, raw_matches
+            )
+        )
+        context["matched_products"] = surviving_matches
+        if excluded_matches:
+            context["rag_context"] = self.rag.format_context_for_llm(surviving_matches)
+
+        # Phase A3: Deterministic local pricing (only on surviving, physically valid SKUs)
+        logger.info("Running agent: %s", self.pricing_agent.name)
+        context.update(self.pricing_agent.run(context))
+
+        # Phase B: Deterministic SI-OS Ontology evaluation (routing, gates, catalog gap, cross-sell)
         internal_costing: dict[str, Any] = context.get("internal_costing", {})
         governance_report = self.ontology.evaluate_governance(
             request=request,
             structured_req=context["structured_requirements"],
-            matched_products=context.get("matched_products", []),
+            matched_products=surviving_matches,
             internal_costing=internal_costing,
+            excluded_products=excluded_matches,
+            precomputed_physics=(physics_alerts, cross_principal_note),
         )
         ontology_guidance = self.ontology.format_tier1_guidance_for_agents(governance_report)
 

@@ -109,6 +109,15 @@ class TestDay2OntologyIntegration(unittest.TestCase):
                     excerpt="Electromagnetic sensor for conductive water/coolant applications.",
                     source_file="MAG_5100W_Datasheet.pdf",
                 ),
+                ProductMatch(
+                    product_code="PD6928",
+                    title="Precision Digital ProtEX+ Flow Rate/Totalizer",
+                    brand="Precision Digital",
+                    category="Panel Meter",
+                    relevance_score=0.72,
+                    excerpt="Explosion-proof flow rate and totalizer display.",
+                    source_file="PD6928_ProtEX_Flow_Totalizer.txt",
+                ),
             ]
         )
         # Simulated 35% GP: passes Standard (>=25%) but FAILS Systems Project (>=50%)!
@@ -147,7 +156,7 @@ class TestDay2OntologyIntegration(unittest.TestCase):
         self.assertTrue(gov.is_systems_project)
         self.assertEqual(gov.required_gp_floor_pct, 50.0)
 
-        # 2. Engineering Physics Guardrails caught ALL 3 traps + flagged MAG-5100W bias!
+        # 2. Engineering Physics Guardrails caught ALL 3 traps + QUARANTINED MAG-5100W BEFORE pricing!
         alert_ids = {a.rule_id for a in gov.physics_alerts}
         self.assertIn("ENG-PHYS-01-LOW-COND", alert_ids)
         self.assertIn("ENG-PHYS-02-VISCOUS", alert_ids)
@@ -155,9 +164,14 @@ class TestDay2OntologyIntegration(unittest.TestCase):
 
         low_cond_alert = next(a for a in gov.physics_alerts if a.rule_id == "ENG-PHYS-01-LOW-COND")
         self.assertIn("MAG-5100W", low_cond_alert.flagged_product_codes)
+        # MAG-5100W must be in excluded_products and ABSENT from matched_products and line_items!
+        self.assertEqual([p.product_code for p in gov.excluded_products], ["MAG-5100W"])
+        self.assertNotIn("MAG-5100W", [p.product_code for p in response.matched_products])
+        self.assertNotIn("MAG-5100W", [li.product_code for li in response.line_items])
 
-        # 3. Cross-principal single-brand bias check triggered
-        self.assertIn("Cross-Principal Check", gov.cross_principal_note)
+        # 3. Catalog Coverage Gap detected (only a flow totalizer survived, NO Coriolis/Oval Wheel!)
+        self.assertIsNotNone(gov.catalog_gap_alert)
+        self.assertIn("CATALOG COVERAGE GAP", gov.catalog_gap_alert or "")
 
         # 4. Context Completeness Gate: 7-point Outdoor Sales Brief Card + 10 Engineering Clarifications
         self.assertEqual(gov.context_status, "Needs_Customer_Clarification")
@@ -264,6 +278,45 @@ class TestDay2OntologyIntegration(unittest.TestCase):
         self.assertNotIn("quote_gross_margin_pct", response.metadata)
         # And buy cost 400 must never leak to LLM prompts
         self.assertNotIn("400.0", "\n".join(spy_llm.captured_prompts))
+
+    def test_rag_code_extraction_and_non_product_filtering(self) -> None:
+        """Verify PD8 models no longer collide on PROTEX-MAX and guides like API 2350 are filtered."""
+        from pathlib import Path
+
+        from app.services.rag import RAGService
+
+        rag = RAGService(self.settings)
+        self.assertEqual(rag._guess_product_code("PD8-6000 ProtEX-MAX Datasheet.txt"), "PD8-6000")
+        self.assertEqual(rag._guess_product_code("PD8-6001 ProtEX-MAX Datasheet.txt"), "PD8-6001")
+        self.assertEqual(rag._guess_product_code("PD8-6100 ProtEX-MAX Manual.txt"), "PD8-6100")
+        self.assertFalse(rag._is_product_datasheet(Path("1727230888_API 2350.txt")))
+        self.assertFalse(rag._is_product_datasheet(Path("900_910_915_Series_Wiring_Diagrams.txt")))
+        self.assertTrue(rag._is_product_datasheet(Path("PD6928_ProtEX_Flow_Totalizer.txt")))
+
+    def test_pricing_service_treats_zero_as_tbd_and_deduplicates(self) -> None:
+        """Verify PricingService converts zero prices to None (TBD) and deduplicates SKUs."""
+        import pandas as pd
+
+        from app.services.pricing import PricingService
+
+        svc = PricingService(self.settings)
+        svc._df = pd.DataFrame(
+            [
+                {"product_code": "ZERO-SKU", "description": "Unpriced Item", "unit_price": 0.0, "currency": "SGD"},
+                {"product_code": "PD8-6000", "description": "ProtEX-MAX 6000", "unit_price": 1112.77, "currency": "SGD"},
+            ]
+        )
+        items = svc.build_line_items(
+            ["ZERO-SKU", "PD8-6000", "PD8-6000", "PD8-6001"],
+            {"ZERO-SKU": "Unpriced", "PD8-6000": "PD8-6000", "PD8-6001": "PD8-6001"},
+            quantity=2,
+        )
+        self.assertEqual([i.product_code for i in items], ["ZERO-SKU", "PD8-6000", "PD8-6001"])
+        self.assertIsNone(items[0].unit_price)
+        self.assertIsNone(items[0].line_total)
+        self.assertEqual(items[1].unit_price, 1112.77)
+        # PD8-6001 must NOT silently borrow PD8-6000's price via 6-char prefix!
+        self.assertIsNone(items[2].unit_price)
 
 
 if __name__ == "__main__":

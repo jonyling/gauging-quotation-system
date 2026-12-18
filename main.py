@@ -60,6 +60,20 @@ with st.sidebar:
         value=True,
         help="Final customer deliverable is the PDF file.",
     )
+    st.divider()
+    st.subheader("SI-OS Commercial Context")
+    outdoor_sales_briefed = st.checkbox("Outdoor Sales briefed?", value=False)
+    project_stage = st.selectbox(
+        "Project stage",
+        ["Unknown", "Budgetary", "Active_Tender", "Urgent_Replacement", "Repeat_Spare"],
+    )
+    price_sensitivity = st.selectbox(
+        "Price sensitivity",
+        ["Unknown", "High_Competitive", "Balanced", "Spec_Driven"],
+    )
+    is_special_project_discount = st.checkbox(
+        "Special project / special discount (Tier 3 → GM)", value=False
+    )
 
     if health:
         st.success("API connected")
@@ -67,14 +81,15 @@ with st.sidebar:
             st.warning(
                 f"RAG index is **stale** ({health.get('datasheet_count', 0)} files, "
                 f"{health.get('rag_chunks_indexed', 0)} chunks indexed). "
-                "Click **Rebuild RAG index** before quoting."
+                "Running stopword-filtered keyword search fallback."
             )
         else:
             st.caption(
                 f"RAG: {health.get('rag_chunks_indexed', '?')} chunks from "
                 f"{health.get('datasheet_count', '?')} datasheets"
             )
-        st.json(health)
+        with st.expander("Backend health JSON", expanded=False):
+            st.json(health)
         if st.button("Download datasheets (Gauging site)"):
             with st.spinner("Harvesting PDFs from gauging.com.sg…"):
                 resp = httpx.post(
@@ -99,6 +114,17 @@ with st.sidebar:
     else:
         st.warning("Start backend: `uvicorn app.main:app --reload`")
 
+
+def _kpi_card(label: str, value: str, accent: str = "#38BDF8") -> str:
+    return (
+        f'<div style="background:#111A2E;border:1px solid #1E293B;border-top:3px solid {accent};'
+        f'border-radius:10px;padding:12px 14px;margin-bottom:8px;">'
+        f'<div style="font-size:12px;color:#94A3B8;text-transform:uppercase;letter-spacing:0.04em;">{label}</div>'
+        f'<div style="font-size:18px;font-weight:700;color:#F8FAFC;margin-top:4px;">{value}</div>'
+        f"</div>"
+    )
+
+
 # Chat history
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
@@ -112,95 +138,197 @@ if prompt := st.chat_input("Describe customer requirements (instruments, range, 
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
-        with st.spinner("Running agents: intake → RAG → pricing → design → proposal…"):
-            try:
-                payload = {
-                    "customer_name": customer,
-                    "project_name": project,
-                    "requirements_text": prompt,
-                    "quantity_hint": int(quantity),
-                    "include_pricing": include_pricing,
-                    "generate_pdf": generate_pdf,
-                }
-                resp = httpx.post(
-                    f"{API_BASE}/api/quote/draft",
-                    json=payload,
-                    timeout=300.0,
-                )
-                resp.raise_for_status()
-                data = resp.json()
-                st.session_state.last_quote = data
+        try:
+            payload = {
+                "customer_name": customer,
+                "project_name": project,
+                "requirements_text": prompt,
+                "quantity_hint": int(quantity),
+                "include_pricing": include_pricing,
+                "generate_pdf": generate_pdf,
+                "outdoor_sales_briefed": outdoor_sales_briefed,
+                "project_stage": project_stage,
+                "price_sensitivity": price_sensitivity,
+                "is_special_project_discount": is_special_project_discount,
+            }
+            resp = httpx.post(
+                f"{API_BASE}/api/quote/draft",
+                json=payload,
+                timeout=300.0,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            st.session_state.last_quote = data
 
-                req = data.get("structured_requirements", {})
-                st.markdown("**Parsed requirements**")
+            gov = data.get("governance_report")
+            if gov:
+                st.markdown("### 🛡️ SI-OS Ontology Governance Cockpit")
+                c1, c2, c3, c4 = st.columns(4)
+                c1.markdown(
+                    _kpi_card("Routing Dept", gov.get("routing_department", "Indoor Sales"), "#38BDF8"),
+                    unsafe_allow_html=True,
+                )
+                c2.markdown(
+                    _kpi_card(
+                        "Required GP Floor",
+                        f"≥ {gov.get('required_gp_floor_pct', 25.0):.0f}%",
+                        "#F59E0B",
+                    ),
+                    unsafe_allow_html=True,
+                )
+                c3.markdown(
+                    _kpi_card(
+                        "Data Isolation",
+                        "Tier 3 Restricted"
+                        if "Tier_3" in gov.get("data_tier", "")
+                        else "Tier 2 · LLM Isolated",
+                        "#10B981",
+                    ),
+                    unsafe_allow_html=True,
+                )
+                blocked = bool(gov.get("release_blocked"))
+                c4.markdown(
+                    _kpi_card(
+                        "Release Status",
+                        "BLOCKED (Draft)" if blocked else "CLEAR TO SEND",
+                        "#EF4444" if blocked else "#10B981",
+                    ),
+                    unsafe_allow_html=True,
+                )
+
+                if gov.get("pdf_watermark"):
+                    st.error(f"🚫 {gov['pdf_watermark']}")
+
+                if gov.get("catalog_gap_alert"):
+                    st.error(f"📦 {gov['catalog_gap_alert']}")
+
+                if gov.get("excluded_products"):
+                    ex_list = ", ".join(
+                        f"`{p.get('product_code')}` ({p.get('title', '')})"
+                        for p in gov["excluded_products"]
+                    )
+                    st.error(f"🛑 **Physics-Quarantined SKUs (removed before pricing):** {ex_list}")
+
+                if gov.get("physics_alerts"):
+                    st.markdown("**⚠️ Engineering Physics Guardrails**")
+                    for alert in gov["physics_alerts"]:
+                        sev = alert.get("severity", "WARNING")
+                        flagged = alert.get("flagged_product_codes") or []
+                        flag_txt = f" · Flagged SKUs: `{', '.join(flagged)}`" if flagged else ""
+                        msg = f"**[{sev}] {alert.get('title', '')}**{flag_txt}\n\n{alert.get('message', '')}"
+                        if sev == "CRITICAL":
+                            st.error(msg)
+                        else:
+                            st.warning(msg)
+
+                if gov.get("gm_approval_triggers"):
+                    st.markdown("**🔐 Mandatory GM Approval Gates**")
+                    for gate in gov["gm_approval_triggers"]:
+                        st.warning(f"**{gate.get('gate_id')} — {gate.get('name')}:** {gate.get('reason')}")
+
+                col_sales, col_eng = st.columns(2)
+                with col_sales:
+                    if gov.get("outdoor_sales_brief_card"):
+                        with st.expander(
+                            f"📋 Outdoor Sales Brief Card ({len(gov['outdoor_sales_brief_card'])} questions)",
+                            expanded=True,
+                        ):
+                            for idx, q in enumerate(gov["outdoor_sales_brief_card"], 1):
+                                st.markdown(f"{idx}. {q}")
+                with col_eng:
+                    if gov.get("engineering_clarifications"):
+                        with st.expander(
+                            f"🔧 Engineering Clarifications ({len(gov['engineering_clarifications'])} items)",
+                            expanded=True,
+                        ):
+                            for idx, q in enumerate(gov["engineering_clarifications"], 1):
+                                st.markdown(f"{idx}. {q}")
+
+                if gov.get("cross_sell_opportunities"):
+                    st.markdown("**🚀 Strategic Cross-Sell & Verified Moats**")
+                    for op in gov["cross_sell_opportunities"]:
+                        st.info(
+                            f"**{op.get('pillar_name')}** (`{', '.join(op.get('commercial_models', []))}`)\n\n"
+                            f"{op.get('recommended_addon', '')}"
+                        )
+                    if gov.get("leveraged_moats"):
+                        st.caption("Verified G&A Moats Applicable: " + ", ".join(gov["leveraged_moats"]))
+
+                st.divider()
+
+            req = data.get("structured_requirements", {})
+            with st.expander("Parsed requirements", expanded=False):
                 st.json(req)
 
-                meta = data.get("metadata", {})
-                if meta.get("rag_chunk_count"):
-                    st.caption(f"RAG index: {meta['rag_chunk_count']} chunks searched")
+            meta = data.get("metadata", {})
+            if meta.get("rag_chunk_count"):
+                st.caption(f"RAG index: {meta['rag_chunk_count']} chunks searched")
 
-                st.markdown("**Matching products (RAG)**")
-                for p in data.get("matched_products", []):
-                    st.markdown(
-                        f"- **{p['product_code']}** — {p.get('title', '')} "
-                        f"(score: {p.get('relevance_score', 'n/a')}) · `{p.get('source_file', '')}`"
-                    )
-                    if p.get("excerpt"):
-                        with st.expander(f"Datasheet excerpt: {p['product_code']}", expanded=False):
-                            st.text(p["excerpt"][:900])
-
-                if meta.get("rag_ranking_note"):
-                    st.markdown("**RAG + AI ranking**")
-                    st.markdown(meta["rag_ranking_note"])
-
-                if data.get("line_items"):
-                    st.markdown("**Draft line items**")
-                    st.dataframe(data["line_items"], use_container_width=True)
-                    if data.get("subtotal"):
-                        st.metric("Quote subtotal (sell)", f"{data['subtotal']:.2f} {data.get('currency', 'SGD')}")
-                    meta_p = data.get("metadata", {})
-                    if meta_p.get("quote_gross_margin_pct") is not None:
-                        st.metric("Est. gross margin", f"{meta_p['quote_gross_margin_pct']:.1f}%")
-                    if meta_p.get("quote_total_list"):
-                        st.caption(
-                            f"List total: {meta_p['quote_total_list']:.2f} · "
-                            f"Cost total: {meta_p.get('quote_total_cost', 0):.2f} · "
-                            f"{meta_p.get('pricing_model', '')}"
-                        )
-
-                st.markdown("**Solution summary**")
-                st.markdown(data.get("solution_summary", ""))
-
-                st.markdown("**Proposal draft**")
-                st.markdown(data.get("proposal_draft", ""))
-
-                if data.get("pdf_path"):
-                    pdf_path = data["pdf_path"]
-                    st.success(f"PDF saved: `{pdf_path}`")
-                    try:
-                        with open(pdf_path, "rb") as pdf_file:
-                            st.download_button(
-                                label="Download proposal PDF",
-                                data=pdf_file.read(),
-                                file_name=Path(pdf_path).name,
-                                mime="application/pdf",
-                            )
-                    except OSError as exc:
-                        st.warning(f"Could not open PDF for download: {exc}")
-
-                summary = (
-                    f"Matched **{len(data.get('matched_products', []))}** products. "
-                    "See panels above for BOM, pricing, and proposal text."
+            st.markdown("**Matching products (RAG — surviving physics filter)**")
+            matched = data.get("matched_products", [])
+            if not matched:
+                st.info("No surviving datasheets matched this specification — see Catalog Coverage Gap above.")
+            for p in matched:
+                st.markdown(
+                    f"- **{p['product_code']}** — {p.get('title', '')} "
+                    f"(score: {p.get('relevance_score', 'n/a')}) · `{p.get('source_file', '')}`"
                 )
-                st.session_state.messages.append({"role": "assistant", "content": summary})
-                st.markdown(summary)
+                if p.get("excerpt"):
+                    with st.expander(f"Datasheet excerpt: {p['product_code']}", expanded=False):
+                        st.text(p["excerpt"][:900])
 
-            except httpx.HTTPStatusError as exc:
-                st.error(f"API error: {exc.response.text}")
-            except Exception as exc:
-                st.error(f"Request failed: {exc}")
+            if data.get("line_items"):
+                st.markdown("**Draft line items (Customer Sell Prices — TBD where unpriced)**")
+                rows = [
+                    "| Product Code | Description | Qty | Unit Sell (SGD) | Line Total (SGD) |",
+                    "| :--- | :--- | :---: | :---: | :---: |",
+                ]
+                for li in data["line_items"]:
+                    up = f"{li['unit_price']:,.2f}" if li.get("unit_price") is not None else "TBD"
+                    lt = f"{li['line_total']:,.2f}" if li.get("line_total") is not None else "TBD"
+                    rows.append(
+                        f"| `{li['product_code']}` | {str(li.get('description', ''))[:55]} | "
+                        f"{li.get('quantity', 1)} | {up} | {lt} |"
+                    )
+                st.markdown("\n".join(rows))
+
+                k1, k2 = st.columns(2)
+                sub_val = (
+                    f"{data['subtotal']:,.2f} {data.get('currency', 'SGD')}"
+                    if data.get("subtotal") is not None
+                    else "TBD"
+                )
+                k1.markdown(_kpi_card("Quote Subtotal (Sell)", sub_val, "#38BDF8"), unsafe_allow_html=True)
+                gp_val = (
+                    f"{meta['quote_gross_margin_pct']:.1f}%"
+                    if meta.get("quote_gross_margin_pct") is not None
+                    else "Restricted / TBD"
+                )
+                k2.markdown(_kpi_card("Est. Gross Margin (Internal)", gp_val, "#F59E0B"), unsafe_allow_html=True)
+
+            st.markdown("**Solution summary**")
+            st.markdown(data.get("solution_summary", ""))
+
+            st.markdown("**Proposal draft**")
+            st.markdown(data.get("proposal_draft", ""))
+
+            if data.get("pdf_path"):
+                st.success(f"📄 Watermarked draft PDF saved locally: `{data['pdf_path']}`")
+
+            summary = (
+                f"Evaluated **{len(matched)}** surviving product(s) · "
+                f"Routing: **{gov.get('routing_department', 'Indoor Sales') if gov else 'Indoor Sales'}** · "
+                f"Status: **{'BLOCKED (Draft)' if gov and gov.get('release_blocked') else 'Ready'}**."
+            )
+            st.session_state.messages.append({"role": "assistant", "content": summary})
+            st.markdown(summary)
+
+        except httpx.HTTPStatusError as exc:
+            st.error(f"API error: {exc.response.text}")
+        except Exception as exc:
+            st.error(f"Request failed: {exc}")
 
 # Persisted last quote expander
 if st.session_state.last_quote:
-    with st.expander("Raw API response (debug)"):
+    with st.expander("Raw API response (debug)", expanded=False):
         st.json(st.session_state.last_quote)

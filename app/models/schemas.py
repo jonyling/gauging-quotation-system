@@ -125,6 +125,8 @@ class OntologyGovernanceReport(BaseModel):
     outdoor_sales_brief_card: list[str] = Field(default_factory=list)
     engineering_clarifications: list[str] = Field(default_factory=list)
     physics_alerts: list[PhysicsGuardrailAlert] = Field(default_factory=list)
+    excluded_products: list[ProductMatch] = Field(default_factory=list)
+    catalog_gap_alert: str | None = None
     cross_principal_note: str = ""
     cross_sell_opportunities: list[CrossSellOpportunity] = Field(default_factory=list)
     leveraged_moats: list[str] = Field(default_factory=list)

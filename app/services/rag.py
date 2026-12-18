@@ -83,29 +83,51 @@ class RAGService:
         return chunks
 
     def _guess_product_code(self, filename: str) -> str:
-        """Extract model code from filename (SUP-P300, PD6928, GS8532-EX, etc.)."""
+        """Extract model code from filename (SUP-P300, PD8-6000, PD6928, GS8532-EX, etc.)."""
         base = Path(filename).stem
         # Strip leading timestamp prefix from GA attachment_files downloads
         base = re.sub(r"^\d{10,}_", "", base)
         patterns = [
-            r"(SUP-[A-Z0-9]+)",
-            r"(PD\d{4}[A-Z0-9-]*)",
-            r"(SITRANS-[A-Z0-9\s]+)",
+            r"(SUP-[A-Z0-9-]+)",
+            r"(PD\d-\d{3,4}[A-Z0-9]*)",
+            r"(PD\d{3,4}[A-Z0-9-]*)",
+            r"(SITRANS-[A-Z0-9\s-]+)",
             r"(GS\d{4}-?EX)",
             r"(CZLB[A-Z0-9-]*)",
-            r"([A-Z]{2,6}-[A-Z0-9]{2,8})",
+            r"(IDOIL-[A-Z0-9]+)",
+            r"(IDSET-[A-Z0-9]+)",
+            r"(LABCOM[\s_-]?\d{3})",
+            r"([A-Z]{2,6}-\d[A-Z0-9]{1,7})",
         ]
         upper = base.upper()
         for pat in patterns:
             m = re.search(pat, upper, re.I)
             if m:
-                return m.group(1).strip().replace(" ", "-")[:40]
+                return re.sub(r"\s+", "-", m.group(1).strip())[:40]
         return base[:48]
 
+    _NON_PRODUCT_MARKERS: tuple[str, ...] = (
+        "00_INDEX",
+        "INDEX_",
+        "API 2350",
+        "API_2350",
+        "DECLARATION-OF-CONFORMITY",
+        "DECLARATION_OF_CONFORMITY",
+        "ATEX CERTIFICATE",
+        "WIRING_DIAGRAMS",
+        "WIRING DIAGRAMS",
+        "BROCHURE",
+        "COMPARISON",
+        "BOOSTING EFFICIENCY",
+        "MEASURE FLOW RATE WITH LEVEL SENSORS",
+        "ENGINEER'S GUIDE",
+        "APPLICATION NOTE",
+    )
+
     def _is_product_datasheet(self, path: Path) -> bool:
-        """Skip index/catalog markdown used for navigation only."""
+        """Skip index files, standards guides, certificates, and app notes."""
         name = path.stem.upper()
-        if name.startswith("00_INDEX") or name.startswith("INDEX_"):
+        if any(marker in name for marker in self._NON_PRODUCT_MARKERS):
             return False
         return True
 
@@ -271,17 +293,42 @@ class RAGService:
             )
         return results
 
-    def _keyword_fallback(self, query: str, top_k: int) -> list[ProductMatch]:
-        """Simple overlap when embeddings unavailable."""
-        files = self.list_datasheet_files()
-        query_terms = set(re.findall(r"\w+", query.lower()))
-        scored: list[tuple[float, Path]] = []
+    _STOPWORDS: frozenset[str] = frozenset(
+        {
+            "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
+            "have", "has", "had", "not", "but", "what", "which", "there", "their", "they",
+            "would", "could", "should", "will", "just", "only", "also", "very", "more",
+            "some", "into", "over", "under", "about", "after", "before", "been", "being",
+            "than", "then", "them", "these", "those", "such", "each", "other", "new",
+            "project", "requirement", "requirements", "technical", "details", "confirmed",
+            "yet", "things", "know", "might", "rather", "located", "please", "quote",
+            "need", "needs", "system", "product", "customer", "station", "island",
+            "google", "jurong", "singapore", "pte", "ltd",
+        }
+    )
 
+    def _keyword_fallback(self, query: str, top_k: int) -> list[ProductMatch]:
+        """Stopword-filtered, title-boosted keyword search when embeddings unavailable."""
+        files = self.list_datasheet_files()
+        raw_terms = re.findall(r"[a-z0-9]{3,}", query.lower())
+        query_terms = {t for t in raw_terms if t not in self._STOPWORDS}
+        if not query_terms:
+            return []
+
+        scored: list[tuple[float, Path]] = []
+        denom = max(len(query_terms), 1)
         for path in files:
+            title_lower = path.stem.lower()
             text = self._read_file(path).lower()
-            hits = sum(1 for t in query_terms if t in text)
-            if hits:
-                scored.append((hits / max(len(query_terms), 1), path))
+            title_hits = sum(1 for t in query_terms if t in title_lower)
+            body_hits = sum(1 for t in query_terms if re.search(rf"\b{re.escape(t)}\b", text))
+            if body_hits == 0 and title_hits == 0:
+                continue
+            # Require at least 2 domain-term hits (or a direct title match) to avoid random manuals
+            if title_hits == 0 and body_hits < 2:
+                continue
+            weighted = (body_hits + 2.5 * title_hits) / (denom + 2.5)
+            scored.append((min(weighted, 1.0), path))
 
         scored.sort(key=lambda x: x[0], reverse=True)
         out = []

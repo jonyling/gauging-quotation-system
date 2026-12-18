@@ -90,15 +90,25 @@ class PricingService:
         code = product_code.strip().upper()
         row = self._df[self._df["product_code"] == code]
         if row.empty:
-            # Partial match on prefix
-            row = self._df[self._df["product_code"].str.startswith(code[:6], na=False)]
+            norm = code.replace("-", "").replace(" ", "")
+            normalized_col = (
+                self._df["product_code"].str.replace("-", "", regex=False).str.replace(" ", "", regex=False)
+            )
+            row = self._df[normalized_col == norm]
         if row.empty:
             return None
         r = row.iloc[0]
-        list_p = float(r["list_price"]) if "list_price" in r and pd.notna(r.get("list_price")) else None
-        cost_p = float(r["cost_price"]) if "cost_price" in r and pd.notna(r.get("cost_price")) else None
-        sell_p = float(r["unit_price"]) if pd.notna(r.get("unit_price")) else None
-        margin = float(r["gross_margin_pct"]) if "gross_margin_pct" in r and pd.notna(r.get("gross_margin_pct")) else None
+
+        def _pos_float(val) -> float | None:
+            if val is None or pd.isna(val):
+                return None
+            f = float(val)
+            return f if f > 0 else None
+
+        list_p = _pos_float(r.get("list_price")) if "list_price" in r else None
+        cost_p = _pos_float(r.get("cost_price")) if "cost_price" in r else None
+        sell_p = _pos_float(r.get("unit_price"))
+        margin = _pos_float(r.get("gross_margin_pct")) if "gross_margin_pct" in r else None
         return {
             "product_code": code,
             "description": str(r.get("description", product_code)),
@@ -107,11 +117,11 @@ class PricingService:
             "cost_price": cost_p,
             "sell_price": sell_p,
             "gross_margin_pct": margin,
-            "distributor_discount_pct": float(r["distributor_discount_pct"])
-            if "distributor_discount_pct" in r and pd.notna(r.get("distributor_discount_pct"))
+            "distributor_discount_pct": _pos_float(r.get("distributor_discount_pct"))
+            if "distributor_discount_pct" in r
             else None,
-            "sell_markup_pct": float(r["sell_markup_pct"])
-            if "sell_markup_pct" in r and pd.notna(r.get("sell_markup_pct"))
+            "sell_markup_pct": _pos_float(r.get("sell_markup_pct"))
+            if "sell_markup_pct" in r
             else None,
             "brand": str(r.get("brand", "")),
             "currency": str(r.get("currency", "SGD")),
@@ -124,14 +134,19 @@ class PricingService:
         quantity: int = 1,
     ) -> list[QuoteLineItem]:
         items = []
+        seen: set[str] = set()
         for code in product_codes:
+            norm_code = code.strip().upper()
+            if norm_code in seen:
+                continue
+            seen.add(norm_code)
             price_row = self.lookup(code)
             desc = descriptions.get(code, code)
             unit = price_row["unit_price"] if price_row else None
             currency = price_row.get("currency", "SGD") if price_row else "SGD"
             if price_row and price_row.get("description"):
                 desc = price_row["description"]
-            line_total = (unit * quantity) if unit is not None else None
+            line_total = round(unit * quantity, 2) if unit is not None else None
             items.append(
                 QuoteLineItem(
                     product_code=code,
