@@ -35,19 +35,35 @@ def generate_proposal_pdf(
     )
     body = styles["Normal"]
 
-    story = [
-        Paragraph(settings.company_name, title_style),
-        Paragraph(f"Website: {settings.company_website}", body),
-        Spacer(1, 0.5 * cm),
-        Paragraph(f"<b>Proposal:</b> {project_name}", body),
-        Paragraph(f"<b>Customer:</b> {customer_name}", body),
-        Paragraph(f"<b>Date:</b> {datetime.now():%d %B %Y}", body),
-        Spacer(1, 0.5 * cm),
-        Paragraph("<b>Solution Summary</b>", styles["Heading2"]),
-        Paragraph(quote.solution_summary.replace("\n", "<br/>"), body),
-        Spacer(1, 0.5 * cm),
-        Paragraph("<b>Recommended Products</b>", styles["Heading2"]),
-    ]
+    story = []
+    if quote.governance_report and quote.governance_report.pdf_watermark:
+        warn_style = ParagraphStyle(
+            "WatermarkBanner",
+            parent=styles["Normal"],
+            fontSize=10,
+            textColor=colors.white,
+            backColor=colors.HexColor("#c53030"),
+            borderPadding=6,
+            leading=14,
+        )
+        story.append(Paragraph(f"<b>{quote.governance_report.pdf_watermark}</b>", warn_style))
+        story.append(Spacer(1, 0.4 * cm))
+
+    story.extend(
+        [
+            Paragraph(settings.company_name, title_style),
+            Paragraph(f"Website: {settings.company_website}", body),
+            Spacer(1, 0.5 * cm),
+            Paragraph(f"<b>Proposal:</b> {project_name}", body),
+            Paragraph(f"<b>Customer:</b> {customer_name}", body),
+            Paragraph(f"<b>Date:</b> {datetime.now():%d %B %Y}", body),
+            Spacer(1, 0.5 * cm),
+            Paragraph("<b>Solution Summary</b>", styles["Heading2"]),
+            Paragraph(quote.solution_summary.replace("\n", "<br/>"), body),
+            Spacer(1, 0.5 * cm),
+            Paragraph("<b>Recommended Products</b>", styles["Heading2"]),
+        ]
+    )
 
     table_data = [["Code", "Description", "Qty", "Unit (SGD)", "Line Total"]]
     for item in quote.line_items:

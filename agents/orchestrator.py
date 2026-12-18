@@ -13,6 +13,7 @@ from agents.solution_design import SolutionDesignAgent
 from app.core.config import Settings
 from app.models.schemas import DraftQuoteResponse, QuoteRequest
 from app.services.llm import GrokClient
+from app.services.ontology_engine import OntologyEngine
 from app.services.pricing import PricingService
 from app.services.rag import RAGService
 
@@ -21,17 +22,27 @@ logger = logging.getLogger(__name__)
 
 class QuoteOrchestrator:
     """
-    End-to-end flow:
-      intake → RAG match → pricing → solution design → proposal draft [→ PDF]
+    End-to-end SI-OS Ontology-governed quote flow:
+      intake → RAG match → local pricing (Tier 2/3)
+      → Ontology governance & Tier-1 sanitization barrier
+      → solution design (Tier 1 only) → proposal draft (Tier 1 only) [→ PDF]
     """
 
-    def __init__(self, settings: Settings | None = None):
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        llm: GrokClient | None = None,
+        rag: RAGService | None = None,
+        pricing: PricingService | None = None,
+        ontology: OntologyEngine | None = None,
+    ):
         from app.core.config import get_settings
 
         self.settings = settings or get_settings()
-        self.llm = GrokClient(self.settings)
-        self.rag = RAGService(self.settings)
-        self.pricing = PricingService(self.settings)
+        self.llm = llm or GrokClient(self.settings)
+        self.rag = rag or RAGService(self.settings)
+        self.pricing = pricing or PricingService(self.settings)
+        self.ontology = ontology or OntologyEngine(self.settings.ontology_dir)
 
         self.intake = RequirementsIntakeAgent(self.settings, self.llm)
         self.matching = ProductMatchingAgent(self.settings, self.llm, self.rag)
@@ -46,31 +57,61 @@ class QuoteOrchestrator:
             "customer_name": request.customer_name,
             "project_name": request.project_name,
             "include_pricing": request.include_pricing,
+            "is_special_project_discount": request.is_special_project_discount,
             "metadata": {"engine": "hermes" if self.settings.hermes_enabled else "sequential"},
         }
 
-        for agent in (
-            self.intake,
-            self.matching,
-            self.pricing_agent,
-            self.design,
-            self.proposal,
-        ):
+        # Phase A: Intake, RAG product retrieval, and deterministic local pricing
+        for agent in (self.intake, self.matching, self.pricing_agent):
             logger.info("Running agent: %s", agent.name)
             updates = agent.run(context)
             context.update(updates)
 
-        pdf_path = None
+        # Phase B: Deterministic SI-OS Ontology evaluation (routing, gates, physics, cross-sell)
+        internal_costing: dict[str, Any] = context.get("internal_costing", {})
+        governance_report = self.ontology.evaluate_governance(
+            request=request,
+            structured_req=context["structured_requirements"],
+            matched_products=context.get("matched_products", []),
+            internal_costing=internal_costing,
+        )
+        ontology_guidance = self.ontology.format_tier1_guidance_for_agents(governance_report)
+
+        # Phase C: HARD TIER 2/3 DATA ISOLATION BARRIER before external LLM agents
+        llm_safe_context = self.ontology.sanitize_context_for_llm(context)
+        llm_safe_context["ontology_guidance"] = ontology_guidance
+
+        for agent in (self.design, self.proposal):
+            logger.info("Running LLM-isolated agent: %s", agent.name)
+            updates = agent.run(llm_safe_context)
+            llm_safe_context.update(updates)
+            context[agent.name] = updates
+
+        # Re-attach internal-only costing metrics to response metadata ONLY if NOT Tier 3 restricted
+        response_metadata = {
+            **context.get("metadata", {}),
+            "routing_department": governance_report.routing_department,
+            "required_gp_floor_pct": governance_report.required_gp_floor_pct,
+            "release_blocked": governance_report.release_blocked,
+            "llm_cost_isolation_enforced": True,
+        }
+        if governance_report.data_tier != "Tier_3_Restricted_Executive":
+            if internal_costing.get("quote_gross_margin_pct") is not None:
+                response_metadata["quote_gross_margin_pct"] = internal_costing[
+                    "quote_gross_margin_pct"
+                ]
+
         response = DraftQuoteResponse(
             structured_requirements=context["structured_requirements"],
             matched_products=context.get("matched_products", []),
             line_items=context.get("line_items", []),
-            solution_summary=context.get("solution_summary", ""),
-            proposal_draft=context.get("proposal_draft", ""),
+            solution_summary=llm_safe_context.get("solution_summary", ""),
+            proposal_draft=llm_safe_context.get("proposal_draft", ""),
             subtotal=context.get("subtotal"),
             currency=context.get("currency", "SGD"),
             pdf_path=None,
-            metadata=context.get("metadata", {}),
+            governance_report=governance_report,
+            metadata=response_metadata,
         )
 
         if request.generate_pdf:
@@ -82,7 +123,6 @@ class QuoteOrchestrator:
                 request.customer_name,
                 request.project_name,
             )
-            pdf_path = str(path)
-            response.pdf_path = pdf_path
+            response.pdf_path = str(path)
 
         return response

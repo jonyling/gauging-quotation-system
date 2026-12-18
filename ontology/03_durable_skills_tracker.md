@@ -21,56 +21,75 @@ Every phase of building G&A's SI-OS deliberately practices specific skills on re
 | **AI Fluency** | Output Verification | **Check sources and facts** | Fact-checked all 4 G&A moats against first-hand internal knowledge (`verified_internal`) while tagging external 2026 regulatory stats as `hypothesis_to_verify` until primary-source checked | `ontology/01_entities_and_relationships.yaml` (`verification_status`) |
 | **AI Fluency** | Agent & Workflow Ops | **Protect data and privacy** | Defined 3-tier access rules (isolating Tier 2 standard costs from LLMs/customers and Tier 3 special discounts to GM/Lead) + anonymized public social posts | `ontology/02_governance_and_rules.yaml` (`data_tiers`) |
 
-### Today's Upgraded JTBD Task Statement
+### Today's Upgraded JTBD Task Statement (Day 1)
 > *"Map G&A's 6-function operating model, Excel handoffs, verified strategic moats, and RFQ-to-Quote governance rules into a machine-readable v1 Ontology so AI agents solve context-blind over-specification while protecting principal cost data."*
 
 ---
 
-## Full 28-Skill Mastery Map
+## Day 2 Completed — Ontology Wired Into Code + Data Isolation & Physics Guardrails
+
+### Day 2 JTBD Task Statement (User-Authored)
+> *"Integrate v1 Ontology into the quotation process and enforce data isolation, contextualize the task so that cross and upselling to the customer are possible, and also for special project / discounts, the approval should come from the GM."*
+
+#### Additional Skills Practiced on Day 2 (+7 New → 13 of 28 Total)
+
+| Family | Domain | Skill | How You Practiced It on Day 2 | Verification Artifact |
+| :--- | :--- | :--- | :--- | :--- |
+| **AI Fluency** | Delegation | **Break work into tasks** | Split the quotation pipeline into Human (Outdoor Sales / Systems / GM), Deterministic Python (local costing, routing, physics gates), and Tier-1-only LLM steps | `agents/orchestrator.py` |
+| **AI Fluency** | Delegation | **Judge what to delegate** | Added real Systems/Projects department routing (`>= 50% GP` floor vs `>= 25%` Standard) and GM approval for special project discounts | `ontology/02_governance_and_rules.yaml`, `app/services/ontology_engine.py` |
+| **AI Thinking** | Critical Reasoning | **Think critically** | Supplied a real-world engineering trap RFQ (Google Jurong Island DC low-conductivity viscous coolant upstream of pump) to stress-test the system | `tests/test_ontology_day2.py` |
+| **AI Thinking** | Critical Reasoning | **Detect bias in AI output** | Caught naive RAG/LLM "coolant -> Magflow" and "viscous -> Turbine" bias plus pre-pump NPSH cavitation risk using deterministic physics guardrails | `app/services/ontology_engine.py` (`evaluate_engineering_physics`) |
+| **AI Fluency** | Output Verification | **Evaluate AI output** | Audited the live verbatim Outdoor Sales Brief Card & Engineering Clarifications against real Singapore EPC/DC sales practice and spotted 7 missing high-value questions | `app/services/ontology_engine.py` |
+| **AI Fluency** | Instruction & Context | **Refine output through feedback** | Upgraded Context Gate via targeted feedback: added project sales history (channel-conflict check), end-user AVL, EPC vs package supplier, BCA Green Mark, yearly calibration/AMC, BMS protocol, and required accuracy | `ontology/02_governance_and_rules.yaml`, `tests/test_ontology_day2.py` |
+| **AI Thinking** | Adaptive Learning | **Share effective AI practices** | Published anonymized daily build-in-public insights (LinkedIn & X) translating industrial ontology & AI skills into reusable patterns | Day 1 & Day 2 posts |
+
+---
+
+## Full 28-Skill Mastery Map (13 of 28 Practiced)
 
 ### Family 1: AI Thinking (12 Skills)
 - **Critical Reasoning**
   - [x] Frame the problem *(Day 1)*
-  - [ ] Think critically *(Day 2: Stress-test Ontology against 3 real/realistic RFQs)*
+  - [x] Think critically *(Day 2: Stress-tested Ontology with Jurong Island DC coolant RFQ)*
   - [x] Map system-wide effects *(Day 1)*
-  - [ ] Detect bias in AI output *(Day 2: Spot "most convenient" / "over-spec" bias in RAG matching)*
+  - [x] Detect bias in AI output *(Day 2: Caught Magflow / single-brand RAG bias via physics & cross-principal guardrails)*
 - **Judgment & Accountability**
-  - [ ] Calibrate trust in AI *(Day 3: Measure RAG & pricing reliability on test RFQs)*
-  - [x] Form independent judgments *(Day 1)*
+  - [ ] Calibrate trust in AI *(Day 3: Measure RAG & pricing reliability across 5+ real RFQs)*
+  - [x] Form independent judgments *(Day 1 & Day 2: Added Systems >=50% GP floor & routing)*
   - [ ] Weigh ethical impact *(Day 5: Governance, safety liability, fair commercial use)*
-  - [ ] Own AI-assisted outcomes *(Day 3: Sign-off workflow & audit trail)*
+  - [ ] Own AI-assisted outcomes *(Day 3: Audit trail & human sign-off workflow)*
   - [ ] Disclose AI use *(Day 4: Internal & customer disclosure norms)*
 - **Adaptive Learning**
   - [ ] Adapt to new AI capabilities *(Day 5: Model/tool evolution review)*
   - [ ] Experiment with AI approaches *(Day 4: Compare single-pass vs Context-Gate quoting)*
-  - [ ] Share effective AI practices *(Ongoing: Daily LinkedIn/X build-in-public + future team playbook)*
+  - [x] Share effective AI practices *(Day 1–2: Anonymized LinkedIn/X build-in-public)*
 
 ### Family 2: AI Fluency (16 Skills)
 - **Delegation**
-  - [ ] Break work into tasks *(Day 2: Decompose RFQ-to-Quote into human vs agent steps)*
-  - [ ] Judge what to delegate *(Day 2: Decide Outdoor Sales vs Indoor Sales vs Agent vs GM autonomy)*
-  - [ ] Select AI tools and models *(Day 3: Deterministic Python for Tier 3 pricing vs LLM for context/narrative)*
-  - [ ] Define acceptance criteria *(Day 3: Executable pytest/eval harness for quotes)*
+  - [x] Break work into tasks *(Day 2: Decomposed RFQ-to-Quote into Human vs Deterministic Python vs LLM)*
+  - [x] Judge what to delegate *(Day 2: Defined Systems/Projects routing, GM gates, and Tier 1/2/3 boundaries)*
+  - [ ] Select AI tools and models *(Day 3: Deterministic Python vs local embeddings vs LLM tier selection)*
+  - [ ] Define acceptance criteria *(Day 3: Executable quote verification rubric & regression suite)*
 - **Instruction & Context**
-  - [ ] Write effective prompts *(Day 2: Context-Gate & Outdoor Sales Brief Card prompts)*
-  - [x] Supply relevant context *(Day 1)*
-  - [ ] Refine output through feedback *(Day 2–3: Multi-turn steering on real RFQs)*
-  - [ ] Standardize reusable instructions *(Day 4: Turn ontology rules into reusable Agent Skills)*
+  - [ ] Write effective prompts *(Day 3: Refine SolutionDesign & Proposal prompts for tiered options)*
+  - [x] Supply relevant context *(Day 1–2)*
+  - [x] Refine output through feedback *(Day 2: Iterated Context Gate from 4+6 to 7+10 real-world questions)*
+  - [ ] Standardize reusable instructions *(Day 4: Package Ontology rules into reusable Agent Skills)*
 - **Output Verification**
-  - [ ] Evaluate AI output *(Day 2: Audit generated quotes against acceptance criteria)*
+  - [x] Evaluate AI output *(Day 2: Inspected & upgraded verbatim Context Gate outputs on real test RFQ)*
   - [x] Check sources and facts *(Day 1 — continue Day 3 on datasheet citations)*
   - [ ] Review AI reasoning *(Day 3: Inspect agent sizing logic & skipped assumptions)*
   - [ ] Diagnose AI errors *(Day 3: Trace RAG/pricing mismatches to root cause)*
 - **Agent & Workflow Operations**
-  - [ ] Orchestrate multiple agents *(Day 5: Connect Intake → Context Gate → Sizing → Local Costing → GM Gate → Proposal)*
-  - [ ] Integrate AI into workflows *(Day 4: Wire Ontology directly into `gauging-quotation-system`)*
+  - [ ] Orchestrate multiple agents *(Day 5: Multi-department handoff: Sales -> Systems -> Service -> Finance)*
+  - [ ] Integrate AI into workflows *(Day 4: Wire Streamlit UI + Excel ingestion for `RFQ-Reg.xlsx` & `Costing`)*
   - [ ] Intervene on agent drift *(Day 5: Weekly exception & drift review loop)*
-  - [x] Protect data and privacy *(Day 1 — enforce in code on Day 2)*
+  - [x] Protect data and privacy *(Day 1 designed; Day 2 enforced & proven via Spy-LLM test!)*
 
 ---
 
-## Up Next — Day 2 Plan
-**Build:** Wire `ontology/` directly into [`gauging-quotation-system`](../README.md):
-1. Enforce the **Tier 2/Tier 3 Data Isolation fix** in `agents/pricing_agent.py` & `agents/orchestrator.py` (strip costs/margins before LLM calls).
-2. Add the **Context Completeness Gate** + **Outdoor Sales Brief Card** + **GM Approval Gate (<25% GP or Large System)** + **Cross-Sell Pillar Detector** into the quotation pipeline.
-3. **Skills Focus for Day 2:** `Break work into tasks` + `Judge what to delegate` (AI Fluency) paired with `Think critically` + `Detect bias in AI output` (AI Thinking).
+## Up Next — Day 3 Plan
+**Build:** **Output Verification, Acceptance Criteria & Live UI/Datasheet Grounding**
+1. Surface the new `OntologyGovernanceReport` (routing badge, GP floor alert, physics warnings, Outdoor Sales Brief Card, cross-sell hooks) directly in [`main.py`](../main.py) (Streamlit UI).
+2. Add a **Datasheet Citation & Verification Harness** (`VER-01` through `VER-05`) that checks whether every recommended SKU has real datasheet evidence and zero hallucinated specs.
+3. **Skills Focus for Day 3:** `Define acceptance criteria` + `Review AI reasoning` + `Diagnose AI errors` (AI Fluency) paired with `Calibrate trust in AI` + `Own AI-assisted outcomes` (AI Thinking).

@@ -219,7 +219,9 @@ workflow_entities:
         operating_pressure_temp: string
         hazardous_area: enum[Safe_Area, Zone_0, Zone_1, Zone_2, Unknown]
         accuracy_or_compliance_need: string
+        is_systems_project: boolean             # Flow metering systems, dosing systems, tank gauging systems, skids
         is_large_project_or_system: boolean
+      routing_department: enum[Indoor_Sales, Project_Management_Systems]
       commercial_context:
         outdoor_sales_briefed: boolean
         project_stage: enum[Budgetary, Active_Tender, Urgent_Replacement, Repeat_Spare, Unknown]
@@ -236,14 +238,15 @@ workflow_entities:
     attributes:
       costing_id: string
       rfq_id: ref[RFQ]
-      contains_special_project_discount: boolean  # True -> elevate file to Tier 3 Restricted
+      contains_special_project_discount: boolean  # True -> elevate file to Tier 3 Restricted + GM approval
+      required_gp_floor_pct: number               # 50.0 for Systems Projects, 25.0 for Standard Supply
       fx_rate_to_sgd: number
       freight_and_handling_sgd: number
       total_buy_cost_sgd: number                  # Local deterministic calc; NEVER sent to LLM
       total_sell_price_sgd: number
       calculated_gross_margin_pct: number         # (sell - cost) / sell * 100
-      requires_gm_commercial_approval: boolean    # Rule: true if calculated_gross_margin_pct < 25.0
-      requires_gm_technical_signoff: boolean      # Rule: true if RFQ.is_large_project_or_system == true
+      requires_gm_commercial_approval: boolean    # True if GP < required_gp_floor_pct OR contains_special_project_discount
+      requires_gm_technical_signoff: boolean      # True if RFQ.is_systems_project OR RFQ.is_large_project_or_system
       gm_approval_status: enum[Not_Required, Pending, Approved, Revisions_Requested]
 
   Quotation:

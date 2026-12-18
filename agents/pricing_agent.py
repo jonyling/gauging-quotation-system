@@ -61,18 +61,31 @@ suggest list-price placeholders and note that final pricing requires confirmatio
             "Pseudo pricing uses generated list prices; final distributor cost, "
             "discounts, lead time, and validity must be confirmed."
         )
+        is_special = bool(context.get("is_special_project_discount", False))
+        data_tier = (
+            "Tier_3_Restricted_Executive" if is_special else "Tier_2_Internal_Operational"
+        )
+
+        # Keep Tier 2/3 cost & margin calculations isolated in `internal_costing`
+        # so Orchestrator can strip them before calling downstream LLM agents.
+        internal_costing = {
+            "data_tier": data_tier,
+            "is_special_project_discount": is_special,
+            "quote_subtotal_sell": subtotal,
+            "quote_total_cost": total_cost if total_cost > 0 else None,
+            "quote_total_list": total_list if total_list > 0 else None,
+            "quote_gross_margin_pct": quote_margin_pct,
+            "pricing_model": "list - discount% = cost; cost + markup% = sell (local deterministic)",
+        }
 
         return {
             "line_items": line_items,
             "subtotal": subtotal,
             "currency": line_items[0].currency if line_items else "SGD",
+            "internal_costing": internal_costing,
             "metadata": {
                 **context.get("metadata", {}),
                 "pricing_note": pricing_note,
-                "quote_subtotal_sell": subtotal,
-                "quote_total_cost": total_cost if total_cost > 0 else None,
-                "quote_total_list": total_list if total_list > 0 else None,
-                "quote_gross_margin_pct": quote_margin_pct,
-                "pricing_model": "list - discount% = cost; cost + markup% = sell (pseudo demo)",
+                "pricing_data_tier": data_tier,
             },
         }

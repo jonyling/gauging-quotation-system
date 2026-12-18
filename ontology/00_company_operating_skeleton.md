@@ -75,9 +75,15 @@ Every incoming RFQ is evaluated not only for immediate SKU supply, but also agai
 
 ## 6. Governance & Data Access Boundaries
 
-- **Commercial Escalation:** Auto-route to **GM** whenever calculated `gross_margin_pct < 25.0%`.
-- **Technical Escalation:** Auto-route to **GM** for **large projects & integrated systems** (tank gauging, multi-instrument packages, safety/SIL/radioactive systems).
+- **Department Routing:**
+  - Standard instrumentation supply → **Indoor Sales** (with Outdoor Sales commercial brief).
+  - **Systems Projects** (flow metering systems, dosing systems, tank gauging systems, skid packages) → route directly to **Project Management / Systems Department**.
+- **Commercial Escalation (GM Approval):**
+  - Standard instrumentation supply: auto-route to **GM** whenever calculated `gross_margin_pct < 25.0%`.
+  - **Systems Projects:** target GP floor is **≥ 50%** — auto-route to **GM** whenever `gross_margin_pct < 50.0%`.
+  - **Special Projects / Special Principal Discounts:** **always** require **GM** approval regardless of margin.
+- **Technical Escalation:** Auto-route to **GM** for **large projects & integrated systems** (tank gauging, flow metering/dosing systems, multi-instrument packages, safety/SIL/radioactive systems).
 - **Data Access Tiers:**
   - **Tier 1 (Customer-Safe):** Datasheets, public specs, customer sell prices, proposal text.
-  - **Tier 2 (Internal Team):** Standard principal price lists/discounts, standard costing sheets, RFQ & Quotation registers (accessible across G&A team; **never exposed to customers or public LLM training**).
+  - **Tier 2 (Internal Team):** Standard principal price lists/discounts, standard costing sheets, RFQ & Quotation registers (accessible across G&A team; **never exposed to customers or external LLM prompts**).
   - **Tier 3 (Restricted Executive/Project):** Special project discounts, special negotiated principal buy rates, executive bid strategy (**GM / authorized project lead only; strictly isolated from standard team views and external LLM prompts**).

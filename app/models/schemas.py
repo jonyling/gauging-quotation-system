@@ -19,6 +19,32 @@ class QuoteRequest(BaseModel):
     include_pricing: bool = Field(default=True)
     generate_pdf: bool = Field(default=False)
 
+    # --- SI-OS Ontology context fields (optional for backward compatibility) ---
+    industry_vertical: str = Field(
+        default="Unknown",
+        description="e.g., Data_Centre, Oil_Gas_Terminal, Petrochemical, Marine_FPSO, Green_Fuels",
+    )
+    outdoor_sales_briefed: bool = Field(
+        default=False,
+        description="Whether Outdoor Sales has supplied commercial/competitive context",
+    )
+    project_stage: str = Field(
+        default="Unknown",
+        description="Budgetary | Active_Tender | Urgent_Replacement | Repeat_Spare | Unknown",
+    )
+    price_sensitivity: str = Field(
+        default="Unknown",
+        description="High_Competitive | Balanced | Spec_Driven | Unknown",
+    )
+    is_systems_project: bool | None = Field(
+        default=None,
+        description="Explicit override for Systems Project routing (auto-detected if None)",
+    )
+    is_special_project_discount: bool = Field(
+        default=False,
+        description="True when special principal discounts/rates apply (Tier 3 + GM approval)",
+    )
+
 
 class StructuredRequirements(BaseModel):
     """Output from Requirements Intake Agent."""
@@ -56,6 +82,57 @@ class QuoteLineItem(BaseModel):
     currency: str = "SGD"
 
 
+class CrossSellOpportunity(BaseModel):
+    """Strategic upsell/cross-sell recommendation detected from Ontology Solution Pillars."""
+
+    pillar_id: str
+    pillar_name: str
+    leveraged_moats: list[str] = Field(default_factory=list)
+    recommended_addon: str
+    commercial_models: list[str] = Field(default_factory=list)
+
+
+class PhysicsGuardrailAlert(BaseModel):
+    """Engineering physics warning preventing invalid or biased AI technology selection."""
+
+    rule_id: str
+    title: str
+    severity: str = "WARNING"  # WARNING | CRITICAL
+    message: str
+    excluded_technologies: list[str] = Field(default_factory=list)
+    recommended_technologies: list[str] = Field(default_factory=list)
+    flagged_product_codes: list[str] = Field(default_factory=list)
+
+
+class ApprovalGateTrigger(BaseModel):
+    """Mandatory human governance gate triggered by deterministic ontology rules."""
+
+    gate_id: str
+    name: str
+    approver_role: str = "General_Manager"
+    reason: str
+
+
+class OntologyGovernanceReport(BaseModel):
+    """Deterministic SI-OS Ontology evaluation attached to every quote run."""
+
+    routing_department: str = "Indoor Sales"
+    is_systems_project: bool = False
+    required_gp_floor_pct: float = 25.0
+    data_tier: str = "Tier_2_Internal_Operational"
+    llm_cost_isolation_enforced: bool = True
+    context_status: str = "Complete"
+    outdoor_sales_brief_card: list[str] = Field(default_factory=list)
+    engineering_clarifications: list[str] = Field(default_factory=list)
+    physics_alerts: list[PhysicsGuardrailAlert] = Field(default_factory=list)
+    cross_principal_note: str = ""
+    cross_sell_opportunities: list[CrossSellOpportunity] = Field(default_factory=list)
+    leveraged_moats: list[str] = Field(default_factory=list)
+    gm_approval_triggers: list[ApprovalGateTrigger] = Field(default_factory=list)
+    release_blocked: bool = False
+    pdf_watermark: str | None = None
+
+
 class DraftQuoteResponse(BaseModel):
     """End-to-end pipeline result for the UI."""
 
@@ -67,6 +144,7 @@ class DraftQuoteResponse(BaseModel):
     subtotal: float | None = None
     currency: str = "SGD"
     pdf_path: str | None = None
+    governance_report: OntologyGovernanceReport | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

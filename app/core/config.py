@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     price_lists_dir: Path = PROJECT_ROOT / "data" / "price_lists"
     vector_store_dir: Path = PROJECT_ROOT / "data" / "vector_store"
     proposals_dir: Path = PROJECT_ROOT / "data" / "proposals"
+    ontology_dir: Path = PROJECT_ROOT / "ontology"
 
     # RAG
     embedding_model: str = "all-MiniLM-L6-v2"

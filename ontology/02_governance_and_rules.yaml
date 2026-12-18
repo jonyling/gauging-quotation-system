@@ -35,22 +35,69 @@ data_tiers:
       and all LLM contexts.
 
 # ---------------------------------------------------------------------------
-# 2. MANDATORY HUMAN APPROVAL GATES
+# 2. DEPARTMENT ROUTING & MANDATORY HUMAN APPROVAL GATES
 # ---------------------------------------------------------------------------
+department_routing:
+  - route_id: ROUTE-SYS-PROJ
+    name: "Systems / Projects Department Routing"
+    target_department: "Project Management / Systems"
+    required_gp_floor_pct: 50.0
+    trigger_keywords:
+      - "flowmetering system"
+      - "flow metering system"
+      - "metering system"
+      - "dosing system"
+      - "tank gauging system"
+      - "de-watering system"
+      - "skid metering"
+      - "custody transfer system"
+      - "sampling system"
+      - "overfill system"
+    action_when_triggered: >
+      Route primary ownership to Project Management / Systems department.
+      Enforce Systems GP margin floor (>= 50%) and GM technical sign-off.
+
+  - route_id: ROUTE-STD-SUPPLY
+    name: "Standard Instrumentation Supply Routing"
+    target_department: "Indoor Sales"
+    required_gp_floor_pct: 25.0
+    action_when_triggered: >
+      Route to Indoor Sales with mandatory Outdoor Sales commercial handshake.
+      Enforce standard GP margin floor (>= 25%).
+
 approval_gates:
   - gate_id: GATE-COMM-GP25
-    name: "GM Commercial Margin Approval"
-    trigger_condition: "CostingSheet.calculated_gross_margin_pct < 25.0"
+    name: "GM Commercial Margin Approval (Standard Supply < 25% GP)"
+    trigger_condition: "not is_systems_project AND CostingSheet.calculated_gross_margin_pct < 25.0"
     approver_role: "General_Manager"
     action_when_triggered: >
-      Block final PDF release. Route CostingSheet summary (GP%, competitive context from Outdoor Sales,
-      and strategic account notes) to GM for explicit Approve / Revise decision.
+      Flag release_blocked=true and stamp INTERNAL DRAFT watermark on PDF.
+      Route CostingSheet summary (GP%, Outdoor Sales competitive context) to GM.
+    bypass_allowed: false
+
+  - gate_id: GATE-COMM-SYS-GP50
+    name: "GM Commercial Margin Approval (Systems Project < 50% GP)"
+    trigger_condition: "is_systems_project AND CostingSheet.calculated_gross_margin_pct < 50.0"
+    approver_role: "General_Manager"
+    action_when_triggered: >
+      Flag release_blocked=true and stamp INTERNAL DRAFT watermark on PDF.
+      Systems projects require >= 50% GP floor; escalate to GM for commercial approval.
+    bypass_allowed: false
+
+  - gate_id: GATE-COMM-SPECIAL-DISC
+    name: "GM Approval for Special Projects / Special Principal Discounts"
+    trigger_condition: "CostingSheet.contains_special_project_discount == true"
+    approver_role: "General_Manager"
+    action_when_triggered: >
+      Elevate CostingSheet to Tier_3_Restricted_Executive, block direct release,
+      and require explicit GM approval before issuing quote.
     bypass_allowed: false
 
   - gate_id: GATE-TECH-LARGE-SYS
     name: "GM Technical Sign-Off for Large Projects & Integrated Systems"
     trigger_condition: >
-      RFQ.application_context.is_large_project_or_system == true
+      RFQ.application_context.is_systems_project == true
+      OR RFQ.application_context.is_large_project_or_system == true
       OR SolutionPillar in [PIL-02-GREEN-FUEL]
       OR ProductSKU.sil_rating in [SIL2, SIL3]
       OR ProductSKU.measurement_category in [Tank_Gauging, Radioactive_Nucleonic]
@@ -61,11 +108,7 @@ approval_gates:
     bypass_allowed: false
 
 # ---------------------------------------------------------------------------
-# 3. ANTI-OVER-SPECIFICATION & CONTEXT COMPLETENESS GATE
-#    Directly resolves G&A's 3 diagnosed RFQ-to-Quote pain points:
-#      (1) Quoting most technically convenient without project/customer context
-#      (2) Applying blind standard pricing without Outdoor Sales communication
-#      (3) Defensively quoting the most technically safe (over-engineered) product
+# 3. ANTI-OVER-SPECIFICATION, CONTEXT GATE & ENGINEERING PHYSICS GUARDRAILS
 # ---------------------------------------------------------------------------
 context_completeness_rules:
   - rule_id: CTX-01-OUTDOOR-HANDSHAKE
@@ -75,9 +118,14 @@ context_completeness_rules:
       OR RFQ.commercial_context.price_sensitivity == "Unknown"
       OR RFQ.commercial_context.project_stage == "Unknown"
     agent_behavior: >
-      Pause single-SKU blind pricing. Generate a 30-second Outdoor Sales Brief Card
-      (max 4 bullet questions: Budgetary vs Active Tender? Price-sensitive or Spec-driven?
-      Competitors known? Account strategic priority / cross-sell opportunity?).
+      Pause single-SKU blind pricing. Generate a 7-point Outdoor Sales Brief Card:
+      (1) Budgetary vs Active Tender vs Urgent Replacement?
+      (2) Price-sensitive vs Spec-driven?
+      (3) Known competitors or target budget?
+      (4) Upsell/cross-sell opportunity (audit, turnkey, AMC)?
+      (5) Have we ever sold to this project before (who was the customer & sale context — avoid channel conflict)?
+      (6) Does the end-user have an Approved Vendor List (AVL)?
+      (7) Is the enquiring customer the main EPC or a package/skid supplier to the EPC?
       Do NOT silently default to standard markup without flagging "Unverified Commercial Context".
 
   - rule_id: CTX-02-ANTI-OVERSPEC
@@ -89,7 +137,9 @@ context_completeness_rules:
     agent_behavior: >
       Do NOT silently quote the highest-cost / most conservative SKU as the only line item.
       Instead:
-      (a) List exact missing process specs and generate concise clarification questions; AND
+      (a) List exact missing process specs (MSDS, range/P/T, Ex/SIL, viscosity/conductivity,
+          pump suction NPSHa, BCA Green Mark applicability, yearly calibration/AMC need,
+          signal/BMS protocol [Modbus/BACnet/4-20mA], and required accuracy); AND
       (b) If a budgetary draft is urgently needed, present tiered options:
           Option A: Fit-for-Purpose / Standard Industrial (explicitly stating assumptions),
           Option B: High-Spec / Conservative (explaining what extra risk it covers and price delta).
@@ -102,6 +152,37 @@ context_completeness_rules:
       (e.g., Siemens vs Supmea vs Noshok for pressure; Precision Digital vs Fluidwell for totalizers),
       justifying selection on application fit, approvals, lead time, and commercial positioning —
       never merely first-hit retrieval convenience.
+
+engineering_physics_guardrails:
+  - rule_id: ENG-PHYS-01-LOW-COND
+    name: "Low Conductivity Fluid — Exclude Electromagnetic (Magflow) Meters"
+    trigger_keywords: ["low conductivity", "non-conductive", "dielectric", "deionized", "glycol coolant", "synthetic coolant"]
+    excluded_technologies: ["electromagnetic", "magflow", "mag 5100", "mag 1100", "mag 3100"]
+    recommended_technologies: ["Coriolis Mass Flow (e.g., Siemens SITRANS FC / Sensia / Bopp & Reuther)", "Positive Displacement / Oval Wheel (e.g., Bopp & Reuther)"]
+    warning_message: >
+      Low-conductivity fluid detected: DO NOT quote Electromagnetic (Magflow) flow meters
+      (they require conductive liquids, typically >= 5 uS/cm). Evaluate Coriolis Mass Flow
+      or Oval Wheel / Positive Displacement meters instead.
+
+  - rule_id: ENG-PHYS-02-VISCOUS
+    name: "Viscous Fluid — Avoid Turbine/Orifice & Confirm Exact cP/cSt"
+    trigger_keywords: ["viscous", "high viscosity", "thick fluid", "heavy oil", "syrup", "polymer"]
+    excluded_technologies: ["turbine", "orifice", "vortex"]
+    recommended_technologies: ["Coriolis Mass Flow", "Oval Wheel / Positive Displacement (Bopp & Reuther)"]
+    warning_message: >
+      Viscous fluid suspected: Avoid standard Turbine or Vortex flow meters (severe accuracy
+      drift and pressure drop at low Reynolds numbers). Request exact dynamic viscosity (cP)
+      across min/max operating temperatures and density before final sizing.
+
+  - rule_id: ENG-PHYS-03-PUMP-SUCTION
+    name: "Pre-Pump (Suction Side) Installation — Critical NPSH & Cavitation Risk"
+    trigger_keywords: ["before the pumping station", "before pump", "upstream of pump", "pump suction", "suction side", "inlet of pump"]
+    warning_message: >
+      CRITICAL HYDRAULIC RISK (Suction Side of Pump): Installing a flow meter (especially
+      Coriolis or Positive Displacement on a viscous fluid) upstream of a pumping station
+      creates pressure drop that can starve pump NPSHa and cause cavitation. Confirm suction
+      pressure, vapor pressure, available NPSHa, max allowable dP, and ask whether the meter
+      can be relocated to the pump DISCHARGE side.
 
 # ---------------------------------------------------------------------------
 # 4. STRATEGIC REJUVENATION CROSS-SELL TRIGGERS
