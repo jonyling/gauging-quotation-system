@@ -163,6 +163,14 @@ class RAGService:
         if self.index_is_stale():
             logger.info("RAG index stale — rebuilding from datasheets")
 
+        try:
+            model = self._load_embedder()
+        except (ImportError, OSError) as exc:
+            logger.warning("Embedder unavailable (%s); falling back to keyword search.", exc)
+            self._chunks = []
+            self._embeddings = None
+            return 0
+
         all_chunks: list[dict] = []
         min_chars = 80
         for path in files:
@@ -177,7 +185,6 @@ class RAGService:
         if not all_chunks:
             return 0
 
-        model = self._load_embedder()
         texts = [c["text"] for c in all_chunks]
         embeddings = model.encode(texts, show_progress_bar=False)
 
@@ -227,11 +234,13 @@ class RAGService:
         if not self._chunks:
             self.build_index()
 
-        if not self._chunks:
+        if not self._chunks or self._embeddings is None or len(self._embeddings) == 0:
             return self._keyword_fallback(query, top_k)
 
-        model = self._load_embedder()
-        if self._embeddings is None or len(self._embeddings) == 0:
+        try:
+            model = self._load_embedder()
+        except (ImportError, OSError) as exc:
+            logger.warning("Embedder unavailable during search (%s); using keyword fallback.", exc)
             return self._keyword_fallback(query, top_k)
 
         q_emb = model.encode([query], show_progress_bar=False)[0]
