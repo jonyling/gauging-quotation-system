@@ -22,10 +22,13 @@ Given requirements and RAG excerpts, explain fit briefly. Prefer exact range/are
         req: StructuredRequirements = context["structured_requirements"]
         original = context["requirements_text"]
 
-        # Build search query from structured + original text
+        # Build search query from structured + original text + ontology physics expansion
         query_parts = [original]
         query_parts.extend(req.instrument_types)
         query_parts.extend(req.measurement_parameters)
+        expanded_terms: list[str] = context.get("expanded_rag_terms", [])
+        if expanded_terms:
+            query_parts.extend(expanded_terms)
         query = " ".join(query_parts)
 
         if self.rag.index_is_stale():

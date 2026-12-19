@@ -9,6 +9,7 @@ data/vector_store/index.json
 data/proposals/*.pdf
 data/discovered_pdf_urls.json
 data/harvest_report_latest.json
+data/quote_audit_log.csv
 *.egg-info/
 dist/
 build/

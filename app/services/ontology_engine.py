@@ -12,6 +12,7 @@ defaults if PyYAML is unavailable) and enforces:
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +43,20 @@ RESTRICTED_METADATA_KEYS: frozenset[str] = frozenset(
         "cost_price",
         "net_buy_cost",
         "internal_costing",
+        "current_gp_pct",
+        "requested_additional_discount_pct",
+        "principal_cofunding_action",
+        "principal_to_negotiate",
     }
+)
+
+# Patterns representing internal-only commercial/margin notes that engineers sometimes paste
+# into free-text RFQ prompts; stripped before external LLM or customer-facing outputs.
+INTERNAL_COMMERCIAL_REDACTION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"[^.!?\n]*\b(?:gp|gross\s+profit|margin)\b[^.!?\n]*(?:%|\d+)[^.!?\n]*[.!?]?", re.I),
+    re.compile(r"[^.!?\n]*\b(?:further|additional|extra)\s+\d+(?:\.\d+)?%\s+discount[^.!?\n]*[.!?]?", re.I),
+    re.compile(r"[^.!?\n]*\b(?:call\s+\w+\s+to\s+share\s+the\s+load|share\s+the\s+load|co-?fund(?:ing)?)\b[^.!?\n]*[.!?]?", re.I),
+    re.compile(r"[^.!?\n]*\b(?:need\s+gm\s+to\s+call|gm\s+to\s+call)\b[^.!?\n]*[.!?]?", re.I),
 )
 
 DEFAULT_SYSTEMS_KEYWORDS: tuple[str, ...] = (
@@ -80,8 +94,8 @@ DEFAULT_PHYSICS_RULES: list[dict[str, Any]] = [
             "magmeter",
         ],
         "recommended_technologies": [
-            "Coriolis Mass Flow (e.g., Siemens SITRANS FC / Sensia / Bopp & Reuther)",
-            "Positive Displacement / Oval Wheel (e.g., Bopp & Reuther)",
+            "Coriolis Mass Flow (e.g., Siemens SITRANS FC / Sensia / Bopp & Reuther FMD)",
+            "Positive Displacement / Oval Wheel (e.g., Bopp & Reuther OI / OaP / Flowal Plus)",
         ],
         "warning_message": (
             "Low-conductivity fluid detected: DO NOT quote Electromagnetic (Magflow) flow meters "
@@ -135,6 +149,64 @@ DEFAULT_PHYSICS_RULES: list[dict[str, Any]] = [
             "creates pressure drop that can starve pump NPSHa and cause cavitation. Confirm suction "
             "pressure, vapor pressure, available NPSHa, max allowable dP, and ask whether the meter "
             "can be relocated to the pump DISCHARGE side."
+        ),
+    },
+    {
+        "rule_id": "ENG-PHYS-04-VARIABLE-COMPOSITION",
+        "name": "Variable Supply Quality / Fluid Composition — Density, Phase & Metallurgy Risk",
+        "severity": "CRITICAL",
+        "trigger_keywords": [
+            "supply quality",
+            "quality of ammonia would vary",
+            "vary slightly",
+            "varies slightly",
+            "variable composition",
+            "purity varies",
+            "varying quality",
+            "density varies",
+            "composition changes",
+        ],
+        "excluded_technologies": ["volumetric uncompensated", "fixed density"],
+        "recommended_technologies": [
+            "Direct Mass Coriolis (Siemens SITRANS FC / Bopp & Reuther FMD) immune to density drift",
+            "Online Density Compensation (Rosemount 5900S/2410 Tank Gauging + Berthold LB480/LB4700)",
+            "JISKOOT Fiscal / Inline Quality Sampling & Stress-Corrosion Metallurgy Check",
+        ],
+        "warning_message": (
+            "VARIABLE FLUID QUALITY DETECTED: Variations in supply purity/water content shift "
+            "liquid density, vapor pressure (flashing risk), dielectric constant, and stress-corrosion "
+            "cracking (SCC) metallurgy requirements (especially in anhydrous ammonia). Avoid "
+            "uncompensated volumetric assumptions; specify direct mass measurement or online density "
+            "compensation + inline sampling, and confirm edge-case envelope with principal engineering."
+        ),
+    },
+    {
+        "rule_id": "ENG-STD-01-CALC-STANDARD-CHANGE",
+        "name": "Industry Standards Calculation Methodology Update — Firmware & Formula Audit",
+        "severity": "CRITICAL",
+        "trigger_keywords": [
+            "changes in how the btu is calculated",
+            "how the btu is calculated",
+            "btu calculation",
+            "industry standards organization",
+            "standards organization",
+            "revised standard",
+            "updated standard",
+            "formula change",
+            "calculation standard",
+        ],
+        "excluded_technologies": [],
+        "recommended_technologies": [
+            "Audit Contrec Model 212 / Model 415 firmware enthalpy & cp lookup tables against updated standard",
+            "Confirm whether custom enthalpy polynomial or principal firmware revision is required",
+            "Bundle Annual Calibration & Standards Re-Verification AMC",
+        ],
+        "warning_message": (
+            "STANDARDS CALCULATION DRIFT DETECTED: Industry-standard changes to BTU / thermal energy "
+            "calculation (e.g., temperature-compensated enthalpy/density tables under SS 715 / "
+            "ASHRAE / EN 1434) can invalidate legacy fixed-cp calculator settings. Verify Contrec "
+            "212/415 firmware compliance and escalate to principal engineering confirmation where "
+            "updated formula support is uncertain."
         ),
     },
 ]
@@ -280,13 +352,79 @@ class OntologyEngine:
         if isinstance(yaml_rules, list) and yaml_rules:
             enriched = []
             for r in yaml_rules:
-                severity = "CRITICAL" if r.get("rule_id") in (
-                    "ENG-PHYS-01-LOW-COND",
-                    "ENG-PHYS-03-PUMP-SUCTION",
-                ) else "WARNING"
-                enriched.append({**r, "severity": r.get("severity", severity)})
+                default_sev = (
+                    "CRITICAL"
+                    if r.get("rule_id")
+                    in (
+                        "ENG-PHYS-01-LOW-COND",
+                        "ENG-PHYS-03-PUMP-SUCTION",
+                        "ENG-PHYS-04-VARIABLE-COMPOSITION",
+                        "ENG-STD-01-CALC-STANDARD-CHANGE",
+                    )
+                    else "WARNING"
+                )
+                enriched.append({**r, "severity": r.get("severity", default_sev)})
             return enriched
         return DEFAULT_PHYSICS_RULES
+
+    @staticmethod
+    def expand_rag_query(
+        request: QuoteRequest,
+        structured_req: StructuredRequirements,
+    ) -> list[str]:
+        """Deterministically expand RAG search terms based on physics & domain ontology.
+
+        Runs BEFORE ProductMatchingAgent so flagship datasheets (e.g., Siemens SITRANS FC
+        Coriolis, Bopp & Reuther Oval Wheel / FMD, Contrec 212/415, Rosemount 5900S/2410,
+        Berthold LB480) surface directly on messy engineering descriptions.
+        """
+        combined = (
+            f"{request.project_name} {request.requirements_text} "
+            f"{' '.join(structured_req.instrument_types)}"
+        ).lower()
+        terms: list[str] = []
+
+        if any(k in combined for k in ("low conductivity", "non-conductive", "dielectric", "viscous", "viscosity", "coolant")):
+            terms.extend(["coriolis", "sitrans", "oval", "wheel", "boppreuther", "fmd"])
+        if any(k in combined for k in ("flow computer", "flow computers", "btu", "chilled water", "thermal", "heat calculator")):
+            terms.extend(["contrec", "212", "415", "btu", "heat", "fluidwell"])
+        if any(k in combined for k in ("tank gauging", "10 tanks", "ammonia", "overfill", "sil 2", "custody transfer")):
+            terms.extend(["rosemount", "5900s", "2410", "tank", "gauging", "coriolis"])
+        if any(k in combined for k in ("supply quality", "vary", "density", "berthold", "nucleonic", "radioactive", "gamma")):
+            terms.extend(["berthold", "lb480", "density", "inlinesens"])
+        if any(k in combined for k in ("multi-variable", "multivariable", "pressure + temperature", "pressure and temperature")):
+            terms.extend(["sitrans", "p320", "p420", "pressure", "transmitter", "sup-p300"])
+
+        # Deduplicate while preserving deterministic order
+        seen: set[str] = set()
+        unique_terms: list[str] = []
+        for t in terms:
+            if t not in seen:
+                seen.add(t)
+                unique_terms.append(t)
+        return unique_terms
+
+    @staticmethod
+    def detect_system_scope_components(request: QuoteRequest) -> list[str]:
+        """Identify balance-of-system components (e.g., valves, flow computers, chemical analysis)."""
+        combined = f"{request.project_name} {request.requirements_text}".lower()
+        components: list[str] = []
+        if "control valve" in combined or "control valves" in combined:
+            components.append(
+                "Control Valves (3rd-Party Buy-Out / Skid Integration): Confirm Cv, shutoff class, "
+                "fail-safe action, and pneumatic/electric actuator package."
+            )
+        if "flow computer" in combined or "flow computers" in combined:
+            components.append(
+                "Flow Computers (G&A Catalog — Contrec Model 212/415 or Fluidwell): Confirm "
+                "temperature/density compensation inputs and Modbus/BACnet telemetry."
+            )
+        if any(k in combined for k in ("chemical analysis", "coolant analysis", "analyzer", "sampling")):
+            components.append(
+                "Coolant Chemical Analysis / Sampling Rack (Skid Integration Scope): Confirm target "
+                "analytes (conductivity, pH, inhibitor/glycol %), sample conditioning, and drain return."
+            )
+        return components
 
     def classify_and_route(
         self,
@@ -360,6 +498,24 @@ class OntologyEngine:
                 "Confirm suction pressure, fluid vapor pressure, pump NPSHa, max allowable meter dP, and whether meter can move to the pump DISCHARGE side."
             )
 
+        # Day 3 scenario-specific clarifications (trigger only when explicitly present in RFQ)
+        if "control valve" in lower or "control valves" in lower:
+            eng_clarifications.append(
+                "Confirm control valve sizing parameters (min/normal/max Cv, inlet/outlet pressure, fail-safe position, and actuator supply)."
+            )
+        if any(k in lower for k in ("chemical analysis", "coolant analysis", "analyzer")):
+            eng_clarifications.append(
+                "Confirm coolant chemical analysis parameters (conductivity, pH, glycol/inhibitor %, inline vs. grab sample conditioning, and sample return)."
+            )
+        if any(k in lower for k in ("supply quality", "vary slightly", "varies slightly", "variable composition", "purity varies")):
+            eng_clarifications.append(
+                "Confirm expected fluid purity/composition tolerance band (density, water content, vapor pressure) for mass/density compensation and wetted-part metallurgy."
+            )
+        if any(k in lower for k in ("how the btu is calculated", "btu calculation", "standards organization", "revised standard", "updated standard")):
+            eng_clarifications.append(
+                "Confirm exact revised BTU / thermal energy calculation standard (e.g., SS 715:2025, EN 1434, ASHRAE) and enthalpy/cp lookup methodology for flow-computer firmware verification."
+            )
+
         # Building / Data Centre / Systems-specific clarifications (avoid redundant prompts on fully specified spares)
         is_dc_or_building = any(
             k in lower for k in ("datacentre", "data centre", "data center", "chilled water", "coolant", "hvac", "building", "green mark")
@@ -399,7 +555,7 @@ class OntologyEngine:
         requirements_text: str,
         matched_products: list[ProductMatch],
     ) -> tuple[list[PhysicsGuardrailAlert], str]:
-        """Detect fluid-physics / hydraulic traps and cross-principal retrieval bias."""
+        """Detect fluid-physics / standards traps and cross-principal retrieval bias."""
         lower = requirements_text.lower()
         alerts: list[PhysicsGuardrailAlert] = []
 
@@ -477,9 +633,21 @@ class OntologyEngine:
             a.rule_id in ("ENG-PHYS-01-LOW-COND", "ENG-PHYS-02-VISCOUS") for a in physics_alerts
         )
         if needs_coriolis_or_pd:
-            tech_markers = ("coriolis", "oval wheel", "positive displacement", "mass flow", "sitrans fc")
+            tech_markers = (
+                "coriolis",
+                "oval wheel",
+                "oval_wheel",
+                "positive displacement",
+                "mass flow",
+                "sitrans fc",
+                "sitrans_fc",
+                "fmd",
+            )
             has_suitable = any(
-                any(t in f"{m.product_code} {m.title} {m.excerpt}".lower() for t in tech_markers)
+                any(
+                    t in f"{m.product_code} {m.title} {m.source_file} {m.excerpt}".lower()
+                    for t in tech_markers
+                )
                 for m in surviving_matches
             )
             if not has_suitable:
@@ -487,15 +655,122 @@ class OntologyEngine:
                     "CATALOG COVERAGE GAP: Local datasheet library currently has NO Coriolis Mass Flow "
                     "or Oval Wheel / Positive Displacement meter datasheets matching low-conductivity / "
                     "viscous flow requirements. Do NOT substitute panel indicators or level monitors — "
-                    "obtain principal datasheets & factory sizing (Siemens SITRANS FC, Bopp & Reuther, "
-                    "or Sensia Measurement)."
+                    "source principal datasheets (Siemens SITRANS FC, Bopp & Reuther, or Sensia) and "
+                    "complete sizing before quoting."
                 )
         if "flow" in lower and not surviving_matches:
             return (
                 "CATALOG COVERAGE GAP: No suitable flowmeter datasheets survived RAG + physics "
-                "filtering. Source principal datasheet and factory sizing before quoting."
+                "filtering. Source principal datasheet before quoting."
             )
         return None
+
+    @staticmethod
+    def evaluate_sizing_authority(
+        request: QuoteRequest,
+        physics_alerts: list[PhysicsGuardrailAlert],
+        catalog_gap: str | None,
+    ) -> tuple[str, str]:
+        """Enforce G&A sizing authority: G&A sizes directly unless a low-confidence edge case fires."""
+        lower = request.requirements_text.lower()
+        alert_ids = {a.rule_id for a in physics_alerts}
+        reasons: list[str] = []
+
+        if catalog_gap:
+            reasons.append("catalog coverage gap requires sourcing missing principal datasheet")
+        if "ENG-PHYS-04-VARIABLE-COMPOSITION" in alert_ids:
+            reasons.append("variable fluid supply quality / composition shifts density, vapor pressure & SCC metallurgy")
+        if "ENG-STD-01-CALC-STANDARD-CHANGE" in alert_ids:
+            reasons.append("updated industry BTU calculation standard requires principal firmware/formula confirmation")
+        if "ENG-PHYS-03-PUMP-SUCTION" in alert_ids:
+            reasons.append("pre-pump suction NPSHa/cavitation boundary requires conservative dP verification")
+        if (
+            any(k in lower for k in ("new coolant", "not confirmed", "unconfirmed"))
+            and ("ENG-PHYS-01-LOW-COND" in alert_ids or "ENG-PHYS-02-VISCOUS" in alert_ids)
+        ):
+            reasons.append("novel uncharacterized fluid properties with low-conductivity/viscosity uncertainty")
+
+        if reasons:
+            return (
+                "Principal_Confirmation_Recommended",
+                "G&A Engineering leads sizing, with Principal Confirmation recommended due to low-confidence edge case(s): "
+                + "; ".join(reasons)
+                + ".",
+            )
+        return (
+            "GA_Engineering_Sizing",
+            "G&A Engineering is trained to handle instrument sizing directly (no principal sizing delay required).",
+        )
+
+    @staticmethod
+    def evaluate_principal_cofunding(
+        request: QuoteRequest,
+        internal_costing: dict[str, Any],
+    ) -> tuple[str | None, float | None, bool]:
+        """Detect extreme margin squeeze / requested extra discount requiring GM-principal co-funding."""
+        text = f"{request.project_name} {request.requirements_text}"
+        lower = text.lower()
+
+        current_gp = request.current_gp_pct
+        if current_gp is None:
+            m_gp = re.search(
+                r"(?:gp|gross\s+profit|margin)\s+(?:is\s+)?(?:already\s+)?(?:only\s+)?(\d+(?:\.\d+)?)\s*%",
+                lower,
+            )
+            if m_gp:
+                current_gp = float(m_gp.group(1))
+            elif internal_costing.get("quote_gross_margin_pct") is not None:
+                current_gp = float(internal_costing["quote_gross_margin_pct"])
+
+        req_disc = request.requested_additional_discount_pct
+        if req_disc is None:
+            m_disc = re.search(
+                r"(?:further|additional|extra)\s+(\d+(?:\.\d+)?)\s*%\s*discount",
+                lower,
+            )
+            if m_disc:
+                req_disc = float(m_disc.group(1))
+
+        principal = request.principal_to_negotiate
+        if not principal:
+            for candidate in ("Emerson", "Rosemount", "Siemens", "Bopp & Reuther", "Berthold", "Contrec"):
+                if candidate.lower() in lower:
+                    principal = candidate
+                    break
+
+        explicit_cofund_phrase = any(
+            k in lower
+            for k in (
+                "share the load",
+                "call emerson",
+                "special price",
+                "principal support",
+                "further discount",
+                "additional discount",
+                "issue po tomorrow",
+            )
+        )
+
+        if req_disc is not None or explicit_cofund_phrase:
+            principal_label = principal or "Principal"
+            gp_txt = f"{current_gp:.1f}%" if current_gp is not None else "thin"
+            disc_txt = f"{req_disc:.1f}%" if req_disc is not None else "additional"
+            net_gp = (
+                round(current_gp - req_disc, 2)
+                if (current_gp is not None and req_disc is not None)
+                else current_gp
+            )
+            net_txt = f" (~{net_gp:.1f}% net GP if unshared)" if net_gp is not None else ""
+            urgency = " Urgent PO deadline detected." if "tomorrow" in lower or "urgent" in lower else ""
+            action = (
+                f"PRINCIPAL CO-FUNDING REQUIRED ({principal_label}): Current GP is {gp_txt} and "
+                f"customer demands a further {disc_txt} discount{net_txt}.{urgency} "
+                f"Escalate immediately to General Manager to negotiate special project load-sharing "
+                f"with {principal_label} before committing commercial pricing."
+            )
+            return action, net_gp, True
+
+        return None, current_gp, False
 
     def detect_cross_sell_and_moats(
         self,
@@ -526,7 +801,7 @@ class OntologyEngine:
                 )
                 moats.update(pillar["leveraged_moats"])
 
-        if "jurong island" in combined:
+        if "jurong island" in combined or "universal terminal" in combined:
             moats.add("MOAT-JI-SIL2")
             moats.add("MOAT-BCA-ISO")
 
@@ -540,6 +815,7 @@ class OntologyEngine:
         internal_costing: dict[str, Any] | None = None,
         excluded_products: list[ProductMatch] | None = None,
         precomputed_physics: tuple[list[PhysicsGuardrailAlert], str] | None = None,
+        expanded_rag_terms: list[str] | None = None,
     ) -> OntologyGovernanceReport:
         """Run full deterministic Ontology evaluation and produce OntologyGovernanceReport."""
         routing_dept, is_systems, gp_floor = self.classify_and_route(request, structured_req)
@@ -556,11 +832,20 @@ class OntologyEngine:
         catalog_gap = self.detect_catalog_coverage_gap(
             request.requirements_text, matched_products, physics_alerts
         )
+        sizing_authority, sizing_reason = self.evaluate_sizing_authority(
+            request, physics_alerts, catalog_gap
+        )
+        system_components = self.detect_system_scope_components(request)
         cross_sell, moats = self.detect_cross_sell_and_moats(request, structured_req)
 
         costing = internal_costing or {}
-        gross_margin_pct: float | None = costing.get("quote_gross_margin_pct")
-        is_special = bool(request.is_special_project_discount)
+        cofund_action, effective_gp, needs_cofund = self.evaluate_principal_cofunding(
+            request, costing
+        )
+        gross_margin_pct: float | None = (
+            effective_gp if effective_gp is not None else costing.get("quote_gross_margin_pct")
+        )
+        is_special = bool(request.is_special_project_discount) or needs_cofund
         data_tier = (
             "Tier_3_Restricted_Executive" if is_special else "Tier_2_Internal_Operational"
         )
@@ -577,6 +862,16 @@ class OntologyEngine:
                         "Special project / special principal discount flagged — elevated to "
                         "Tier_3_Restricted_Executive and requires explicit GM approval."
                     ),
+                )
+            )
+
+        if needs_cofund and cofund_action:
+            triggers.append(
+                ApprovalGateTrigger(
+                    gate_id="GATE-COMM-PRINCIPAL-COFUND",
+                    name="GM Principal Co-Funding / Load-Sharing Negotiation",
+                    approver_role="General_Manager",
+                    reason=cofund_action,
                 )
             )
 
@@ -655,10 +950,11 @@ class OntologyEngine:
         )
 
         logger.info(
-            "Ontology governance evaluated: dept=%s, gp_floor=%.1f%%, tier=%s, quarantined=%d, triggers=%d, blocked=%s",
+            "Ontology governance evaluated: dept=%s, gp_floor=%.1f%%, tier=%s, sizing=%s, quarantined=%d, triggers=%d, blocked=%s",
             routing_dept,
             gp_floor,
             data_tier,
+            sizing_authority,
             len(quarantined),
             len(triggers),
             release_blocked,
@@ -671,6 +967,11 @@ class OntologyEngine:
             data_tier=data_tier,
             llm_cost_isolation_enforced=True,
             context_status=context_status,
+            sizing_authority=sizing_authority,
+            sizing_authority_reason=sizing_reason,
+            principal_cofunding_action=cofund_action,
+            system_scope_components=system_components,
+            expanded_rag_terms=list(expanded_rag_terms or []),
             outdoor_sales_brief_card=outdoor_brief,
             engineering_clarifications=eng_clarifications,
             physics_alerts=physics_alerts,
@@ -685,17 +986,36 @@ class OntologyEngine:
         )
 
     @staticmethod
+    def redact_internal_commercial_text(text: str) -> str:
+        """Strip internal margin/discount/principal-load-sharing notes from free text before LLM or customer PDF."""
+        cleaned = text
+        for pattern in INTERNAL_COMMERCIAL_REDACTION_PATTERNS:
+            cleaned = pattern.sub("", cleaned)
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+        cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+        return cleaned.strip()
+
+    @staticmethod
     def sanitize_context_for_llm(context: dict[str, Any]) -> dict[str, Any]:
         """Return a Tier-1-only view of pipeline context safe for external LLM calls.
 
-        Strips all Tier 2/3 principal buy costs, list prices, discounts, and GP%
-        before SolutionDesignAgent or ProposalGeneratorAgent constructs prompts.
+        Strips all Tier 2/3 principal buy costs, list prices, discounts, GP%, and
+        internal commercial margin notes before SolutionDesignAgent or ProposalGeneratorAgent run.
         """
         safe_context: dict[str, Any] = {}
         for key, value in context.items():
             if key in RESTRICTED_METADATA_KEYS:
                 continue
-            if key == "line_items" and isinstance(value, list):
+            if key == "requirements_text" and isinstance(value, str):
+                safe_context[key] = OntologyEngine.redact_internal_commercial_text(value)
+            elif key == "structured_requirements" and isinstance(value, StructuredRequirements):
+                safe_context[key] = value.model_copy(
+                    update={
+                        "raw_summary": OntologyEngine.redact_internal_commercial_text(value.raw_summary),
+                        "notes": OntologyEngine.redact_internal_commercial_text(value.notes),
+                    }
+                )
+            elif key == "line_items" and isinstance(value, list):
                 safe_items: list[QuoteLineItem] = []
                 for item in value:
                     if isinstance(item, QuoteLineItem):
@@ -725,28 +1045,38 @@ class OntologyEngine:
 
     @staticmethod
     def format_tier1_guidance_for_agents(report: OntologyGovernanceReport) -> str:
-        """Build a concise Tier-1-safe Ontology brief for SolutionDesign & Proposal agents."""
-        sections: list[str] = [
-            f"Routing Department: {report.routing_department}",
-            f"Context Status: {report.context_status}",
-        ]
-        if report.catalog_gap_alert:
-            sections.append(f"Catalog Coverage Alert:\n- {report.catalog_gap_alert}")
+        """Build a clean, Tier-1 customer-safe technical brief for SolutionDesign & Proposal agents.
+
+        Deliberately excludes internal-only codes (Routing Department, MOAT-* IDs, Outdoor Sales
+        coaching, Tier-3 margins, and principal co-funding tactics) so they never leak into
+        customer-facing proposal drafts or PDFs.
+        """
+        sections: list[str] = []
+        if report.sizing_authority == "Principal_Confirmation_Recommended":
+            sections.append(
+                "Engineering Sizing Posture:\n"
+                "- G&A Engineering leads sizing, with Principal Engineering Confirmation recommended "
+                "prior to final binding commitment due to novel/variable process or standards conditions."
+            )
+        else:
+            sections.append(
+                "Engineering Sizing Posture:\n"
+                "- Sizing and selection handled directly by G&A Engineering."
+            )
+        if report.system_scope_components:
+            lines = [f"- {c}" for c in report.system_scope_components]
+            sections.append("Integrated System Scope Components:\n" + "\n".join(lines))
         if report.physics_alerts:
-            lines = [f"- [{a.severity}] {a.title}: {a.message}" for a in report.physics_alerts]
-            sections.append("Engineering Physics Guardrails:\n" + "\n".join(lines))
-        if report.excluded_products:
-            ex_codes = ", ".join(p.product_code for p in report.excluded_products)
-            sections.append(f"Quarantined / Physics-Excluded SKUs (DO NOT QUOTE): {ex_codes}")
+            lines = [f"- {a.title}: {a.message}" for a in report.physics_alerts]
+            sections.append("Engineering & Metrology Considerations:\n" + "\n".join(lines))
         if report.engineering_clarifications:
             lines = [f"- {q}" for q in report.engineering_clarifications]
-            sections.append("Required Technical Clarifications (DO NOT over-specify blindly):\n" + "\n".join(lines))
+            sections.append("Technical Clarifications Required Prior to Final Sizing:\n" + "\n".join(lines))
         if report.cross_sell_opportunities:
             lines = [
-                f"- {op.pillar_name} ({', '.join(op.commercial_models)}): {op.recommended_addon}"
+                f"- {op.pillar_name}: {op.recommended_addon}"
                 for op in report.cross_sell_opportunities
             ]
-            sections.append("Contextual Cross-Sell / Upsell Opportunities:\n" + "\n".join(lines))
-        if report.leveraged_moats:
-            sections.append("Verified G&A Moats Applicable: " + ", ".join(report.leveraged_moats))
+            sections.append("Optional Value-Add Services & Lifecycle Support:\n" + "\n".join(lines))
         return "\n\n".join(sections)
+

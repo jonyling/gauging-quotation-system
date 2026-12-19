@@ -1,8 +1,8 @@
 # Gauging & Automation Pte. Ltd. — SI-OS Governance, Business Rules & Guardrails (v1.0)
 # Deterministic operational rules enforced by the SI-OS before any quote is finalized or sent.
 
-governance_version: "1.0.0"
-last_validated: "2026-12-17"
+governance_version: "1.1.0"
+last_validated: "2026-12-19"
 
 # ---------------------------------------------------------------------------
 # 1. DATA CLASSIFICATION & LLM ISOLATION BOUNDARY
@@ -93,6 +93,17 @@ approval_gates:
       and require explicit GM approval before issuing quote.
     bypass_allowed: false
 
+  - gate_id: GATE-COMM-PRINCIPAL-COFUND
+    name: "GM Principal Co-Funding / Load-Sharing Negotiation"
+    trigger_condition: >
+      Requested additional customer discount erodes GP below floor or requires
+      principal special price support (e.g., GM calling Emerson/Siemens to share discount load).
+    approver_role: "General_Manager"
+    action_when_triggered: >
+      Elevate to Tier_3_Restricted_Executive, block release, and surface internal-only
+      principal load-sharing action brief for GM before committing to PO deadline.
+    bypass_allowed: false
+
   - gate_id: GATE-TECH-LARGE-SYS
     name: "GM Technical Sign-Off for Large Projects & Integrated Systems"
     trigger_condition: >
@@ -106,6 +117,22 @@ approval_gates:
       Require GM technical review and sign-off on system architecture, compliance envelope
       (ATEX/IECEx/SIL 2/API 2350/NEA), and scope exclusions before quote issuance.
     bypass_allowed: false
+
+# ---------------------------------------------------------------------------
+# 2B. ENGINEERING SIZING AUTHORITY POLICY (DAY 3 REFINEMENT)
+# ---------------------------------------------------------------------------
+sizing_authority_policy:
+  default_owner: "GA_Engineering_Sizing"
+  rationale: >
+    G&A engineers are trained to perform standard instrument sizing directly.
+    Do NOT defer routine sizing to principals; escalate to Principal_Confirmation_Recommended
+    ONLY when low-confidence / novel / edge-case conditions trigger.
+  principal_escalation_triggers:
+    - "Unconfirmed novel chemical/coolant fluid properties combined with low-conductivity or viscosity"
+    - "Variable / drifting fluid supply quality or composition (density/phase/SCC metallurgy risk)"
+    - "Updated industry standards calculation methodology requiring manufacturer firmware/formula confirmation"
+    - "Critical pre-pump suction NPSHa/cavitation boundary"
+    - "Catalog coverage gap requiring principal product datasheet sourcing"
 
 # ---------------------------------------------------------------------------
 # 3. ANTI-OVER-SPECIFICATION, CONTEXT GATE & ENGINEERING PHYSICS GUARDRAILS
@@ -156,6 +183,7 @@ context_completeness_rules:
 engineering_physics_guardrails:
   - rule_id: ENG-PHYS-01-LOW-COND
     name: "Low Conductivity Fluid — Exclude Electromagnetic (Magflow) Meters"
+    severity: "CRITICAL"
     trigger_keywords: ["low conductivity", "non-conductive", "dielectric", "deionized", "glycol coolant", "synthetic coolant"]
     excluded_technologies: ["electromagnetic", "magflow", "mag 5100", "mag 1100", "mag 3100", "magmeter"]
     recommended_technologies: ["Coriolis Mass Flow (e.g., Siemens SITRANS FC / Sensia / Bopp & Reuther)", "Positive Displacement / Oval Wheel (e.g., Bopp & Reuther)"]
@@ -166,6 +194,7 @@ engineering_physics_guardrails:
 
   - rule_id: ENG-PHYS-02-VISCOUS
     name: "Viscous Fluid — Avoid Turbine/Orifice & Confirm Exact cP/cSt"
+    severity: "WARNING"
     trigger_keywords: ["viscous", "high viscosity", "thick fluid", "heavy oil", "syrup", "polymer"]
     excluded_technologies: ["turbine", "orifice", "vortex"]
     recommended_technologies: ["Coriolis Mass Flow", "Oval Wheel / Positive Displacement (Bopp & Reuther)"]
@@ -176,6 +205,7 @@ engineering_physics_guardrails:
 
   - rule_id: ENG-PHYS-03-PUMP-SUCTION
     name: "Pre-Pump (Suction Side) Installation — Critical NPSH & Cavitation Risk"
+    severity: "CRITICAL"
     trigger_keywords: ["before the pumping station", "before pump", "upstream of pump", "pump suction", "suction side", "inlet of pump"]
     excluded_technologies: []
     recommended_technologies:
@@ -187,6 +217,57 @@ engineering_physics_guardrails:
       creates pressure drop that can starve pump NPSHa and cause cavitation. Confirm suction
       pressure, vapor pressure, available NPSHa, max allowable dP, and ask whether the meter
       can be relocated to the pump DISCHARGE side.
+
+  - rule_id: ENG-PHYS-04-VARIABLE-COMPOSITION
+    name: "Variable Supply Quality / Fluid Composition — Density, Phase & Metallurgy Risk"
+    severity: "CRITICAL"
+    trigger_keywords:
+      - "supply quality"
+      - "quality of ammonia would vary"
+      - "vary slightly"
+      - "varies slightly"
+      - "variable composition"
+      - "purity varies"
+      - "varying quality"
+      - "density varies"
+      - "composition changes"
+    excluded_technologies: ["volumetric uncompensated", "fixed density"]
+    recommended_technologies:
+      - "Direct Mass Coriolis (Siemens SITRANS FC / Bopp & Reuther FMD) immune to density drift"
+      - "Online Density Compensation (Rosemount 5900S/2410 Tank Gauging + Berthold LB480/LB4700 Density)"
+      - "JISKOOT Fiscal / Inline Quality Sampling & Stress-Corrosion Metallurgy Check"
+    warning_message: >
+      VARIABLE FLUID QUALITY DETECTED: Variations in supply purity/water content shift liquid
+      density, vapor pressure (flashing risk), dielectric constant, and stress-corrosion cracking
+      (SCC) metallurgy requirements (especially in anhydrous ammonia). Avoid uncompensated
+      volumetric custody-transfer assumptions; specify direct mass measurement or live density
+      compensation + inline sampling, and escalate edge-case composition envelope for principal
+      confirmation where confidence is low.
+
+  - rule_id: ENG-STD-01-CALC-STANDARD-CHANGE
+    name: "Industry Standards Calculation Methodology Update — Firmware & Formula Audit"
+    severity: "CRITICAL"
+    trigger_keywords:
+      - "changes in how the btu is calculated"
+      - "how the btu is calculated"
+      - "btu calculation"
+      - "industry standards organization"
+      - "standards organization"
+      - "revised standard"
+      - "updated standard"
+      - "formula change"
+      - "calculation standard"
+    excluded_technologies: []
+    recommended_technologies:
+      - "Audit Contrec Model 212 / Model 415 firmware enthalpy & cp lookup tables against updated standard"
+      - "Confirm whether custom enthalpy polynomial or principal firmware revision is required"
+      - "Bundle Annual Calibration & Standards Re-Verification AMC"
+    warning_message: >
+      STANDARDS CALCULATION DRIFT DETECTED: Industry-standard changes to BTU / thermal energy
+      calculation (e.g., temperature-compensated enthalpy/density lookup tables under SS 715 /
+      ASHRAE / EN 1434) can invalidate legacy fixed-cp calculator settings. Verify Contrec 212/415
+      firmware compliance and escalate to principal engineering confirmation where updated formula
+      support is uncertain.
 
 # ---------------------------------------------------------------------------
 # 4. STRATEGIC REJUVENATION CROSS-SELL TRIGGERS

@@ -41,17 +41,16 @@ marine, and industrial plants. Summarize architecture, BOM, and compliance consi
             )
         else:
             guidance_block = (
-                f"\n\n## SI-OS Ontology Guidance & Guardrails\n{ontology_guidance}"
+                f"\n\n## Technical Engineering Notes & Clarifications\n{ontology_guidance}"
                 if ontology_guidance
                 else ""
             )
             summary = (
-                f"## Solution scope\n{req.raw_summary[:500]}\n\n"
-                f"## Recommended BOM\n{bom_text}\n\n"
-                f"## Assumptions\n"
+                f"## Solution Scope\n{req.raw_summary}\n\n"
+                f"## Proposed Instruments & Datasheet Basis\n{bom_text}\n\n"
+                f"## Basis of Selection\n"
                 f"- Quantity: {req.quantity}\n"
-                f"- Area classification: {req.hazardous_area or 'To be confirmed'}\n"
-                f"- Configure XAI_API_KEY for AI-generated design notes."
+                f"- Hazardous Area Classification: {req.hazardous_area or 'To be confirmed prior to final sizing'}"
                 f"{guidance_block}"
             )
 

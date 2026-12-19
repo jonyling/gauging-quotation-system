@@ -44,6 +44,18 @@ class QuoteRequest(BaseModel):
         default=False,
         description="True when special principal discounts/rates apply (Tier 3 + GM approval)",
     )
+    current_gp_pct: float | None = Field(
+        default=None,
+        description="Optional internal current GP% before extra customer discount (Tier 3 restricted)",
+    )
+    requested_additional_discount_pct: float | None = Field(
+        default=None,
+        description="Optional extra discount % requested by customer (triggers principal load-sharing check)",
+    )
+    principal_to_negotiate: str | None = Field(
+        default=None,
+        description="Optional principal name for GM co-funding / special price negotiation (e.g., Emerson)",
+    )
 
 
 class StructuredRequirements(BaseModel):
@@ -93,7 +105,7 @@ class CrossSellOpportunity(BaseModel):
 
 
 class PhysicsGuardrailAlert(BaseModel):
-    """Engineering physics warning preventing invalid or biased AI technology selection."""
+    """Engineering physics or standards warning preventing invalid or biased AI selection."""
 
     rule_id: str
     title: str
@@ -113,6 +125,26 @@ class ApprovalGateTrigger(BaseModel):
     reason: str
 
 
+class VerificationCheckResult(BaseModel):
+    """Result of one executable VER-01..VER-05 audit check."""
+
+    check_id: str
+    title: str
+    status: str = "PASS"  # PASS | WARN | FAIL
+    materiality: str = "HIGH"  # HIGH | MEDIUM | LOW
+    detail: str
+
+
+class VerificationScorecard(BaseModel):
+    """Automated Day 3 eval-audit scorecard attached to every quote run."""
+
+    overall_status: str = "PASS"  # PASS | PASS_WITH_WARNINGS | FAIL
+    passed_count: int = 0
+    total_count: int = 5
+    high_materiality_failures: int = 0
+    checks: list[VerificationCheckResult] = Field(default_factory=list)
+
+
 class OntologyGovernanceReport(BaseModel):
     """Deterministic SI-OS Ontology evaluation attached to every quote run."""
 
@@ -122,6 +154,13 @@ class OntologyGovernanceReport(BaseModel):
     data_tier: str = "Tier_2_Internal_Operational"
     llm_cost_isolation_enforced: bool = True
     context_status: str = "Complete"
+    sizing_authority: str = "GA_Engineering_Sizing"  # GA_Engineering_Sizing | Principal_Confirmation_Recommended
+    sizing_authority_reason: str = (
+        "G&A Engineering is trained to handle standard instrument sizing directly."
+    )
+    principal_cofunding_action: str | None = None
+    system_scope_components: list[str] = Field(default_factory=list)
+    expanded_rag_terms: list[str] = Field(default_factory=list)
     outdoor_sales_brief_card: list[str] = Field(default_factory=list)
     engineering_clarifications: list[str] = Field(default_factory=list)
     physics_alerts: list[PhysicsGuardrailAlert] = Field(default_factory=list)
@@ -138,6 +177,7 @@ class OntologyGovernanceReport(BaseModel):
 class DraftQuoteResponse(BaseModel):
     """End-to-end pipeline result for the UI."""
 
+    quote_id: str = ""
     structured_requirements: StructuredRequirements
     matched_products: list[ProductMatch]
     line_items: list[QuoteLineItem]
@@ -146,8 +186,22 @@ class DraftQuoteResponse(BaseModel):
     subtotal: float | None = None
     currency: str = "SGD"
     pdf_path: str | None = None
+    internal_review_pdf_path: str | None = None
     governance_report: OntologyGovernanceReport | None = None
+    verification_scorecard: VerificationScorecard | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class HumanSignoffRequest(BaseModel):
+    """Record GM / Project Lead sign-off decision into the persistent audit log."""
+
+    quote_id: str = Field(..., min_length=3)
+    decision: str = Field(
+        ...,
+        description="APPROVED | APPROVED_WITH_CONDITIONS | REJECTED | ESCALATED_TO_PRINCIPAL",
+    )
+    signed_off_by: str = Field(..., min_length=2, description="e.g., General Manager")
+    notes: str = Field(default="", description="Decision rationale or principal co-funding outcome")
 
 
 class HealthResponse(BaseModel):

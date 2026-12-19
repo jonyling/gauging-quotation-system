@@ -2,13 +2,21 @@
 
 import csv
 from functools import lru_cache
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 
 from agents.orchestrator import QuoteOrchestrator
 from app.core.config import PROJECT_ROOT, get_settings
 from app.core.dependencies import get_pricing_service, get_rag_service, get_settings_dep
-from app.models.schemas import DraftQuoteResponse, HealthResponse, QuoteRequest
+from app.models.schemas import (
+    DraftQuoteResponse,
+    HealthResponse,
+    HumanSignoffRequest,
+    QuoteRequest,
+)
+from app.services.audit_log import AuditLogService
 from app.services.pricing import PricingService
 from app.services.rag import RAGService
 
@@ -48,6 +56,35 @@ def create_draft_quote(request: QuoteRequest):
         raise HTTPException(status_code=400, detail="requirements_text too short")
     orchestrator = get_quote_orchestrator()
     return orchestrator.run(request)
+
+
+@router.post("/quote/signoff")
+def record_quote_signoff(signoff: HumanSignoffRequest):
+    """Record GM / Project Lead sign-off decision into persistent audit log."""
+    audit = AuditLogService()
+    row = audit.record_human_signoff(signoff)
+    return {"status": "recorded", "audit_entry": row}
+
+
+@router.get("/quote/audit-log")
+def list_quote_audit_log(limit: int = 25):
+    """Return recent SI-OS quote evaluations and human sign-off audit records."""
+    audit = AuditLogService()
+    rows = audit.list_recent(limit=limit)
+    return {"count": len(rows), "entries": rows}
+
+
+@router.get("/proposals/download/{filename}")
+def download_proposal_pdf(filename: str, settings=Depends(get_settings_dep)):
+    """Safely download a generated Customer Draft PDF or Internal Review Sheet PDF."""
+    safe_name = Path(filename).name
+    if safe_name != filename or not safe_name.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Invalid PDF filename")
+    target = (settings.proposals_dir / safe_name).resolve()
+    base = settings.proposals_dir.resolve()
+    if not str(target).startswith(str(base)) or not target.exists():
+        raise HTTPException(status_code=404, detail="PDF file not found")
+    return FileResponse(path=str(target), media_type="application/pdf", filename=safe_name)
 
 
 @router.post("/rag/reindex")

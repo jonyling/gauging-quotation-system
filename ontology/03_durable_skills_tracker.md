@@ -45,7 +45,7 @@ Every phase of building G&A's SI-OS deliberately practices specific skills on re
 
 ---
 
-## Full 28-Skill Mastery Map (13 of 28 Practiced)
+## Full 28-Skill Mastery Map (19 of 28 Practiced)
 
 ### Family 1: AI Thinking (12 Skills)
 - **Critical Reasoning**
@@ -54,48 +54,52 @@ Every phase of building G&A's SI-OS deliberately practices specific skills on re
   - [x] Map system-wide effects *(Day 1)*
   - [x] Detect bias in AI output *(Day 2: Caught Magflow / single-brand RAG bias via physics & cross-principal guardrails)*
 - **Judgment & Accountability**
-  - [ ] Calibrate trust in AI *(Day 3: Measure RAG & pricing reliability across 5+ real RFQs)*
-  - [x] Form independent judgments *(Day 1 & Day 2: Added Systems >=50% GP floor & routing)*
+  - [x] Calibrate trust in AI *(Day 3: Enforced materiality-first evaluation and G&A Engineering sizing authority vs. low-confidence principal escalation across 5 real RFQs)*
+  - [x] Form independent judgments *(Day 1–3: Added Systems >=50% GP floor, G&A sizing policy, and Emerson co-funding escalation)*
   - [ ] Weigh ethical impact *(Day 5: Governance, safety liability, fair commercial use)*
-  - [ ] Own AI-assisted outcomes *(Day 3: Audit trail & human sign-off workflow)*
+  - [x] Own AI-assisted outcomes *(Day 3: Built persistent CSV audit trail `data/quote_audit_log.csv` + GM sign-off workflow & separate Internal Review Sheet)*
   - [ ] Disclose AI use *(Day 4: Internal & customer disclosure norms)*
 - **Adaptive Learning**
   - [ ] Adapt to new AI capabilities *(Day 5: Model/tool evolution review)*
   - [ ] Experiment with AI approaches *(Day 4: Compare single-pass vs Context-Gate quoting)*
-  - [x] Share effective AI practices *(Day 1–2: Anonymized LinkedIn/X build-in-public)*
+  - [x] Share effective AI practices *(Day 1–3: Anonymized LinkedIn/X build-in-public)*
 
 ### Family 2: AI Fluency (16 Skills)
 - **Delegation**
   - [x] Break work into tasks *(Day 2: Decomposed RFQ-to-Quote into Human vs Deterministic Python vs LLM)*
-  - [x] Judge what to delegate *(Day 2: Defined Systems/Projects routing, GM gates, and Tier 1/2/3 boundaries)*
-  - [ ] Select AI tools and models *(Day 3: Deterministic Python vs local embeddings vs LLM tier selection)*
-  - [ ] Define acceptance criteria *(Day 3: Executable quote verification rubric & regression suite)*
+  - [x] Judge what to delegate *(Day 2–3: Defined Systems/Projects routing, GM gates, G&A vs Principal sizing boundary, and Tier 1/2/3 boundaries)*
+  - [x] Select AI tools and models *(Day 3: Separated deterministic Python physics/RAG expansion, ReportLab PDF rendering, and Tier-1-isolated LLM generation)*
+  - [x] Define acceptance criteria *(Day 3: Built executable materiality-first `VER-01`..`VER-05` scorecard + 5-RFQ Golden Benchmark Suite)*
 - **Instruction & Context**
-  - [ ] Write effective prompts *(Day 3: Refine SolutionDesign & Proposal prompts for tiered options)*
-  - [x] Supply relevant context *(Day 1–2)*
-  - [x] Refine output through feedback *(Day 2: Iterated Context Gate from 4+6 to 7+10 real-world questions)*
+  - [ ] Write effective prompts *(Day 4: Refine SolutionDesign & Proposal prompts for tiered options)*
+  - [x] Supply relevant context *(Day 1–3: Supplied 5 nuanced real-world RFQs including valves/flow computers/chemical analysis, Universal Terminal co-funding, variable ammonia quality, and BTU standard drift)*
+  - [x] Refine output through feedback *(Day 2–3: Split clean Customer Proposal PDF from Internal Governance Review Sheet; fixed 4 PDF/narrative defects)*
   - [ ] Standardize reusable instructions *(Day 4: Package Ontology rules into reusable Agent Skills)*
 - **Output Verification**
-  - [x] Evaluate AI output *(Day 2: Inspected & upgraded verbatim Context Gate outputs on real test RFQ)*
-  - [x] Check sources and facts *(Day 1 — continue Day 3 on datasheet citations)*
-  - [ ] Review AI reasoning *(Day 3: Inspect agent sizing logic & skipped assumptions)*
-  - [ ] Diagnose AI errors *(Day 3: Trace RAG/pricing mismatches to root cause)*
+  - [x] Evaluate AI output *(Day 2–3: Inspected verbatim Context Gate & PDF outputs with materiality-first judgment)*
+  - [x] Check sources and facts *(Day 1–3: Surgical 4-pillar datasheet fill — 1,071 PDFs / 1,018 `.txt` + `VER-01` datasheet citation check)*
+  - [x] Review AI reasoning *(Day 3: Audited end-to-end prompt chain; caught and sealed Phase A0 Intake Tier-3 leak)*
+  - [x] Diagnose AI errors *(Day 3: Fixed pre-RAG Coriolis/Oval Wheel gap, ReportLab XML/Markdown bugs, truncation, and Phase A0 redaction)*
 - **Agent & Workflow Operations**
   - [ ] Orchestrate multiple agents *(Day 5: Multi-department handoff: Sales -> Systems -> Service -> Finance)*
   - [ ] Integrate AI into workflows *(Day 4: Wire Streamlit UI + Excel ingestion for `RFQ-Reg.xlsx` & `Costing`)*
   - [ ] Intervene on agent drift *(Day 5: Weekly exception & drift review loop)*
-  - [x] Protect data and privacy *(Day 1 designed; Day 2 enforced & proven via Spy-LLM test!)*
+  - [x] Protect data and privacy *(Day 1 designed; Day 2 enforced Phase C; Day 3 sealed Phase A0 Intake + dual-PDF boundary!)*
 
 ---
 
-## Day 3 Progress — Live Dark Mode Cockpit, RAG/Pricing Hardening & Polite Crawler
+## Day 3 Completed — Automated Eval-Audit Loop, Physics-Aware RAG & Dual PDFs
+
+### Day 3 Upgraded JTBD Task Statement
+> *"Construct an automated, materiality-first eval-audit loop (`VER-01`..`VER-05` + 5-RFQ golden benchmark suite) over G&A's SI-OS quotation pipeline, separating clean Customer-Ready Draft PDFs from Internal Governance & Sales Review Sheets while calibrating sizing authority and sealing Tier-3 commercial confidentiality."*
 
 ### Shipped in Code
-- [x] Surfaced `OntologyGovernanceReport` (native Dark Mode KPI cards for routing, GP floor, Tier 2/3 data isolation, and release status; physics quarantine alerts; catalog coverage gap banner; 7-point Outdoor Sales Brief Card; Engineering Clarifications; cross-sell & moats; watermarked draft PDF path) directly in [`main.py`](../main.py) + [`.streamlit/config.toml`](../.streamlit/config.toml).
-- [x] Hardened RAG & Pricing: added fast cached stopword-filtered keyword-search fallback in [`app/services/rag.py`](../app/services/rag.py), fixed `PD8-*` / `PROTEX-MAX` code collisions and non-product doc filtering, added pre-pricing physics SKU quarantine + catalog coverage gap detection in [`app/services/ontology_engine.py`](../app/services/ontology_engine.py), and enforced zero-as-TBD & deduplication in [`app/services/pricing.py`](../app/services/pricing.py) (verified in [`tests/test_ontology_day2.py`](../tests/test_ontology_day2.py)).
-- [x] Added polite, resumable async crawler [`scripts/crawl_ga_home_datasheets.py`](../scripts/crawl_ga_home_datasheets.py) with depth cap, loop protection, checkpointing, and rate-limit circuit breaker.
+- [x] **Surgical 4-Pillar Datasheet Fill + Pre-RAG Physics Query Expansion:** Expanded local knowledge base to 1,071 PDFs / 1,018 `.txt` files (cataloged in [`config/datasheet_sources.yaml`](../config/datasheet_sources.yaml)) and wired `OntologyEngine.expand_rag_query()` before `ProductMatchingAgent`, flipping the Google DC coolant `CATALOG COVERAGE GAP` green with live Coriolis/Oval Wheel retrieval.
+- [x] **G&A Sizing Authority & Domain Edge-Case Rules:** Encoded `GA_Engineering_Sizing` default vs. `Principal_Confirmation_Recommended` on low-confidence triggers, added `ENG-PHYS-04-VARIABLE-COMPOSITION` (variable ammonia quality), `ENG-STD-01-CALC-STANDARD-CHANGE` (revised BTU standards), balance-of-system buy-out detection (control valves, flow computers, coolant chemical analysis), and `GATE-COMM-PRINCIPAL-COFUND` (GM-Emerson load-sharing).
+- [x] **Dual Clean PDFs + Phase A0 Tier-3 Redaction:** Fixed ReportLab XML escaping (`G&A;`) and Markdown rendering (`##`, `**`), removed `solution[:1000]` truncation, split Customer-Ready Draft PDF from Internal SI-OS Review Sheet PDF in [`app/services/pdf_proposal.py`](../app/services/pdf_proposal.py), and sealed Phase A0 Intake redaction in [`agents/orchestrator.py`](../agents/orchestrator.py).
+- [x] **Executable Verification Scorecard & Audit Trail:** Added [`app/services/verification.py`](../app/services/verification.py) (`VER-01`..`VER-05`), [`app/services/audit_log.py`](../app/services/audit_log.py) (`data/quote_audit_log.csv` + `/api/quote/signoff`), dual PDF download buttons & GM sign-off form in [`main.py`](../main.py), and 11/11 passing automated tests ([`tests/test_ontology_day2.py`](../tests/test_ontology_day2.py) + [`tests/test_day3_verification.py`](../tests/test_day3_verification.py)).
 
-### Remaining for Day 3
-1. Add a **Datasheet Citation & Verification Harness** (`VER-01` through `VER-05`) that checks whether every recommended SKU has real datasheet evidence and zero hallucinated specs.
-2. Close key datasheet catalog gaps (Coriolis / Oval Wheel / Siemens SITRANS) and add a one-click PDF download button in [`main.py`](../main.py).
-3. **Skills Focus for Day 3:** `Define acceptance criteria` + `Review AI reasoning` + `Diagnose AI errors` (AI Fluency) paired with `Calibrate trust in AI` + `Own AI-assisted outcomes` (AI Thinking).
+### Next Up: Day 4 — Workflow Integration & Reusable Agent Skills
+1. Wire real Excel ingestion & export (`RFQ-Reg.xlsx`, `Costing_Customer_YYYYMMDD.xlsx`, `Quotation-List_2026.xlsx`) into the SI-OS pipeline.
+2. Package G&A's Ontology governance checks into reusable Agent Skills + define internal/customer AI disclosure norms.
+3. **Skills Focus for Day 4:** `Integrate AI into workflows` + `Standardize reusable instructions` + `Write effective prompts` (AI Fluency) paired with `Disclose AI use` + `Experiment with AI approaches` (AI Thinking).

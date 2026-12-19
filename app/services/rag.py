@@ -307,6 +307,38 @@ class RAGService:
         }
     )
 
+    @staticmethod
+    def _infer_brand(path: Path) -> str:
+        """Infer principal brand from datasheet path/filename for cross-principal checks."""
+        joined = str(path).lower()
+        brand_map = (
+            ("boppreuther", "Bopp & Reuther"),
+            ("bopp", "Bopp & Reuther"),
+            ("sitrans", "Siemens"),
+            ("siemens", "Siemens"),
+            ("sipart", "Siemens"),
+            ("rosemount", "Emerson Rosemount"),
+            ("emerson", "Emerson Rosemount"),
+            ("contrec", "Contrec"),
+            ("berthold", "Berthold"),
+            ("fluidwell", "Fluidwell"),
+            ("hitrol", "Hitrol"),
+            ("sup-", "Supmea"),
+            ("supmea", "Supmea"),
+            ("noshok", "Noshok"),
+            ("pd6", "Precision Digital"),
+            ("pd7", "Precision Digital"),
+            ("pd8", "Precision Digital"),
+            ("pd9", "Precision Digital"),
+            ("protex", "Precision Digital"),
+            ("cs_instruments", "CS Instruments"),
+            ("dp500", "CS Instruments"),
+        )
+        for token, brand in brand_map:
+            if token in joined:
+                return brand
+        return ""
+
     def _keyword_fallback(self, query: str, top_k: int) -> list[ProductMatch]:
         """Fast stopword-filtered, title-boosted keyword search using cached word sets."""
         raw_terms = re.findall(r"[a-z0-9]{3,}", query.lower())
@@ -337,7 +369,7 @@ class RAGService:
             # Require at least 2 domain-term hits (or a direct title match) to avoid random manuals
             if title_hits == 0 and body_hits < 2:
                 continue
-            weighted = (body_hits + 2.5 * title_hits) / (denom + 2.5)
+            weighted = (body_hits + 3.0 * title_hits) / (denom + 3.0)
             scored.append((min(weighted, 1.0), path, excerpt))
 
         scored.sort(key=lambda x: x[0], reverse=True)
@@ -349,6 +381,7 @@ class RAGService:
                 ProductMatch(
                     product_code=code,
                     title=path.stem.replace("_", " "),
+                    brand=self._infer_brand(path),
                     relevance_score=round(score, 4),
                     excerpt=excerpt,
                     source_file=rel,

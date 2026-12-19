@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 from agents.pricing_agent import PricingAgent
@@ -12,10 +14,12 @@ from agents.requirements_intake import RequirementsIntakeAgent
 from agents.solution_design import SolutionDesignAgent
 from app.core.config import Settings
 from app.models.schemas import DraftQuoteResponse, QuoteRequest
+from app.services.audit_log import AuditLogService
 from app.services.llm import GrokClient
 from app.services.ontology_engine import OntologyEngine
 from app.services.pricing import PricingService
 from app.services.rag import RAGService
+from app.services.verification import VerificationService
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +27,11 @@ logger = logging.getLogger(__name__)
 class QuoteOrchestrator:
     """
     End-to-end SI-OS Ontology-governed quote flow:
-      intake → RAG match → local pricing (Tier 2/3)
+      intake → pre-RAG physics query expansion → RAG match
+      → physics quarantine → local pricing (Tier 2/3)
       → Ontology governance & Tier-1 sanitization barrier
-      → solution design (Tier 1 only) → proposal draft (Tier 1 only) [→ PDF]
+      → solution design (Tier 1 only) → proposal draft (Tier 1 only)
+      → VER-01..VER-05 verification scorecard → dual PDFs → audit log
     """
 
     def __init__(
@@ -35,6 +41,9 @@ class QuoteOrchestrator:
         rag: RAGService | None = None,
         pricing: PricingService | None = None,
         ontology: OntologyEngine | None = None,
+        verifier: VerificationService | None = None,
+        audit_log: AuditLogService | None = None,
+        enable_audit_log: bool = True,
     ):
         from app.core.config import get_settings
 
@@ -43,6 +52,8 @@ class QuoteOrchestrator:
         self.rag = rag or RAGService(self.settings)
         self.pricing = pricing or PricingService(self.settings)
         self.ontology = ontology or OntologyEngine(self.settings.ontology_dir)
+        self.verifier = verifier or VerificationService()
+        self.audit_log = audit_log or (AuditLogService() if enable_audit_log else None)
 
         self.intake = RequirementsIntakeAgent(self.settings, self.llm)
         self.matching = ProductMatchingAgent(self.settings, self.llm, self.rag)
@@ -50,8 +61,16 @@ class QuoteOrchestrator:
         self.design = SolutionDesignAgent(self.settings, self.llm)
         self.proposal = ProposalGeneratorAgent(self.settings, self.llm)
 
+    @staticmethod
+    def _new_quote_id() -> str:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        token = uuid.uuid4().hex[:6].upper()
+        return f"GA-SIOS-{stamp}-{token}"
+
     def run(self, request: QuoteRequest) -> DraftQuoteResponse:
+        quote_id = self._new_quote_id()
         context: dict[str, Any] = {
+            "quote_id": quote_id,
             "requirements_text": request.requirements_text,
             "quantity_hint": request.quantity_hint,
             "customer_name": request.customer_name,
@@ -61,11 +80,26 @@ class QuoteOrchestrator:
             "metadata": {"engine": "hermes" if self.settings.hermes_enabled else "sequential"},
         }
 
-        # Phase A1: Intake & RAG product retrieval
-        for agent in (self.intake, self.matching):
-            logger.info("Running agent: %s", agent.name)
-            updates = agent.run(context)
-            context.update(updates)
+        # Phase A0: Intake (redact any internal margin/discount notes BEFORE calling LLM intake!)
+        logger.info("Running agent: %s", self.intake.name)
+        intake_context = {
+            **context,
+            "requirements_text": self.ontology.redact_internal_commercial_text(
+                request.requirements_text
+            ),
+        }
+        context.update(self.intake.run(intake_context))
+
+        # Phase A1: Pre-RAG Physics & System-Component Query Expansion → RAG retrieval
+        expanded_rag_terms = self.ontology.expand_rag_query(
+            request, context["structured_requirements"]
+        )
+        context["expanded_rag_terms"] = expanded_rag_terms
+        if expanded_rag_terms:
+            logger.info("Pre-RAG physics expansion terms: %s", expanded_rag_terms)
+
+        logger.info("Running agent: %s", self.matching.name)
+        context.update(self.matching.run(context))
 
         # Phase A2: Pre-Pricing Physics Quarantine (remove physically invalid SKUs before costing!)
         raw_matches = context.get("matched_products", [])
@@ -82,7 +116,7 @@ class QuoteOrchestrator:
         logger.info("Running agent: %s", self.pricing_agent.name)
         context.update(self.pricing_agent.run(context))
 
-        # Phase B: Deterministic SI-OS Ontology evaluation (routing, gates, catalog gap, cross-sell)
+        # Phase B: Deterministic SI-OS Ontology evaluation (routing, gates, sizing, co-funding, cross-sell)
         internal_costing: dict[str, Any] = context.get("internal_costing", {})
         governance_report = self.ontology.evaluate_governance(
             request=request,
@@ -91,6 +125,7 @@ class QuoteOrchestrator:
             internal_costing=internal_costing,
             excluded_products=excluded_matches,
             precomputed_physics=(physics_alerts, cross_principal_note),
+            expanded_rag_terms=expanded_rag_terms,
         )
         ontology_guidance = self.ontology.format_tier1_guidance_for_agents(governance_report)
 
@@ -107,8 +142,10 @@ class QuoteOrchestrator:
         # Re-attach internal-only costing metrics to response metadata ONLY if NOT Tier 3 restricted
         response_metadata = {
             **context.get("metadata", {}),
+            "quote_id": quote_id,
             "routing_department": governance_report.routing_department,
             "required_gp_floor_pct": governance_report.required_gp_floor_pct,
+            "sizing_authority": governance_report.sizing_authority,
             "release_blocked": governance_report.release_blocked,
             "llm_cost_isolation_enforced": True,
         }
@@ -119,6 +156,7 @@ class QuoteOrchestrator:
                 ]
 
         response = DraftQuoteResponse(
+            quote_id=quote_id,
             structured_requirements=context["structured_requirements"],
             matched_products=context.get("matched_products", []),
             line_items=context.get("line_items", []),
@@ -127,19 +165,43 @@ class QuoteOrchestrator:
             subtotal=context.get("subtotal"),
             currency=context.get("currency", "SGD"),
             pdf_path=None,
+            internal_review_pdf_path=None,
             governance_report=governance_report,
+            verification_scorecard=None,
             metadata=response_metadata,
         )
 
-        if request.generate_pdf:
-            from app.services.pdf_proposal import generate_proposal_pdf
+        # Phase D: Automated VER-01..VER-05 Verification Scorecard
+        response.verification_scorecard = self.verifier.evaluate(
+            response=response,
+            request=request,
+            internal_costing=internal_costing,
+        )
 
-            path = generate_proposal_pdf(
+        # Phase E: Generate clean Customer-Ready Draft PDF + separate Internal Review Sheet PDF
+        if request.generate_pdf:
+            from app.services.pdf_proposal import (
+                generate_internal_review_pdf,
+                generate_proposal_pdf,
+            )
+
+            customer_pdf = generate_proposal_pdf(
                 self.settings,
                 response,
                 request.customer_name,
                 request.project_name,
             )
-            response.pdf_path = str(path)
+            internal_pdf = generate_internal_review_pdf(
+                self.settings,
+                response,
+                request.customer_name,
+                request.project_name,
+            )
+            response.pdf_path = str(customer_pdf)
+            response.internal_review_pdf_path = str(internal_pdf)
+
+        # Phase F: Append Tier-safe audit row to persistent CSV audit log
+        if self.audit_log is not None:
+            self.audit_log.log_quote_run(request, response)
 
         return response
