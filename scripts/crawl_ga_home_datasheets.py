@@ -132,20 +132,40 @@ def safe_filename(url: str) -> str:
 
 
 def extract_pdf_text(pdf_path: Path) -> Path | None:
-    try:
-        from pypdf import PdfReader
+    import shutil
+    import subprocess
 
-        reader = PdfReader(str(pdf_path))
-        text = "\n".join(page.extract_text() or "" for page in reader.pages)
-        if len(text.strip()) < 50:
+    text = ""
+    if shutil.which("pdftotext"):
+        try:
+            proc = subprocess.run(
+                ["pdftotext", "-q", str(pdf_path), "-"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            if proc.returncode == 0:
+                text = proc.stdout
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("pdftotext failed for %s: %s", pdf_path.name, exc)
+
+    if len(text.strip()) < 50:
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(str(pdf_path))
+            text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Text extraction failed for %s: %s", pdf_path.name, exc)
             return None
-        txt_path = pdf_path.with_suffix(".txt")
-        header = f"# {pdf_path.stem}\n\nSource: {pdf_path.name}\n\n"
-        txt_path.write_text(header + text, encoding="utf-8")
-        return txt_path
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("Text extraction failed for %s: %s", pdf_path.name, exc)
+
+    if len(text.strip()) < 50:
         return None
+    txt_path = pdf_path.with_suffix(".txt")
+    header = f"# {pdf_path.stem}\n\nSource: {pdf_path.name}\n\n"
+    txt_path.write_text(header + text, encoding="utf-8")
+    return txt_path
 
 
 def save_discovered_checkpoint(pdf_sources: dict[str, set[str]]) -> None:
@@ -264,8 +284,9 @@ async def download_all_pdfs(
     *,
     max_concurrency: int = 2,
     delay: float = 0.25,
+    extract_text: bool = True,
 ) -> dict:
-    """Download every discovered PDF politely (skipping valid existing files) and extract .txt."""
+    """Download every discovered PDF politely (skipping valid existing files) and optionally extract .txt."""
     DATASHEETS_DIR.mkdir(parents=True, exist_ok=True)
     sem = asyncio.Semaphore(max_concurrency)
 
@@ -285,7 +306,7 @@ async def download_all_pdfs(
         txt_path = pdf_path.with_suffix(".txt")
 
         if pdf_path.exists() and pdf_path.stat().st_size > 1000:
-            if not txt_path.exists():
+            if extract_text and not txt_path.exists():
                 if extract_pdf_text(pdf_path):
                     newly_extracted_txt += 1
             skipped.append({"url": url, "file": fname})
@@ -295,7 +316,7 @@ async def download_all_pdfs(
         async with sem:
             await asyncio.sleep(delay)
             try:
-                resp = await client.get(url, timeout=40.0)
+                resp = await client.get(url, timeout=30.0)
                 if resp.status_code >= 400:
                     failed.append({"url": url, "status": resp.status_code, "error": f"HTTP {resp.status_code}"})
                     return
@@ -314,7 +335,7 @@ async def download_all_pdfs(
                     return
 
                 pdf_path.write_bytes(content)
-                extracted = extract_pdf_text(pdf_path)
+                extracted = extract_pdf_text(pdf_path) if extract_text else None
                 if extracted:
                     newly_extracted_txt += 1
                 downloaded.append({
@@ -348,14 +369,58 @@ async def download_all_pdfs(
     }
 
 
+def _extract_worker(pdf_str: str) -> tuple[str, bool]:
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    path = Path(pdf_str)
+    return path.name, bool(extract_pdf_text(path))
+
+
+def extract_missing_txts_parallel(max_workers: int = 4) -> dict[str, int]:
+    """Extract companion .txt files in parallel for all PDFs missing one."""
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    missing = [
+        str(p)
+        for p in sorted(DATASHEETS_DIR.glob("*.pdf"))
+        if p.stat().st_size > 1000 and not p.with_suffix(".txt").exists()
+    ]
+    logger.info("Extracting text for %d PDFs missing .txt companions (workers=%d)", len(missing), max_workers)
+    ok = 0
+    empty_or_failed = 0
+    with ProcessPoolExecutor(max_workers=max_workers) as pool:
+        futs = [pool.submit(_extract_worker, p) for p in missing]
+        for idx, fut in enumerate(as_completed(futs), 1):
+            try:
+                _, success = fut.result()
+                if success:
+                    ok += 1
+                else:
+                    empty_or_failed += 1
+            except Exception:  # noqa: BLE001
+                empty_or_failed += 1
+            if idx % 50 == 0 or idx == len(missing):
+                logger.info("Text extract progress: %d/%d | ok=%d empty/failed=%d", idx, len(missing), ok, empty_or_failed)
+    return {"checked": len(missing), "extracted": ok, "empty_or_failed": empty_or_failed}
+
+
 async def run_cli() -> None:
     parser = argparse.ArgumentParser(description="Polite GA datasheet crawler & downloader")
     parser.add_argument("--concurrency", type=int, default=2, help="Max concurrent requests (default: 2)")
     parser.add_argument("--delay", type=float, default=0.35, help="Per-request delay in seconds (default: 0.35)")
     parser.add_argument("--max-depth", type=int, default=3, help="Max BFS depth (default: 3)")
     parser.add_argument("--max-pages", type=int, default=2500, help="Max HTML pages to crawl (default: 2500)")
+    parser.add_argument("--discover-only", action="store_true", help="Crawl and save data/discovered_pdf_urls.json only")
     parser.add_argument("--download-only", action="store_true", help="Download from saved data/discovered_pdf_urls.json")
+    parser.add_argument("--no-extract", action="store_true", help="Skip inline pypdf extraction during download (faster)")
+    parser.add_argument("--extract-missing-txt", action="store_true", help="Extract .txt in parallel for PDFs missing .txt")
     args = parser.parse_args()
+
+    if args.extract_missing_txt:
+        t0 = time.perf_counter()
+        stats = extract_missing_txts_parallel(max_workers=4)
+        stats["elapsed_seconds"] = round(time.perf_counter() - t0, 1)
+        print(json.dumps(stats, indent=2))
+        return
 
     t0 = time.perf_counter()
     limits = httpx.Limits(max_connections=max(args.concurrency * 2, 4), max_keepalive_connections=args.concurrency)
@@ -388,12 +453,25 @@ async def run_cli() -> None:
                 max_depth=args.max_depth,
                 max_pages=args.max_pages,
             )
+            if args.discover_only:
+                host_counts = Counter(urlparse(u).netloc for u in pdf_sources)
+                print(json.dumps({
+                    "elapsed_seconds": round(time.perf_counter() - t0, 1),
+                    "aborted_rate_limit": aborted,
+                    "pages_crawled": len(visited),
+                    "pages_failed": failed_pages,
+                    "discovered_pdfs": len(pdf_sources),
+                    "pdf_hosts": dict(host_counts),
+                    "checkpoint": str(DISCOVERED_PATH),
+                }, indent=2))
+                return
 
         dl_report = await download_all_pdfs(
             client,
             pdf_sources,
             max_concurrency=args.concurrency,
-            delay=max(args.delay * 0.7, 0.15),
+            delay=max(args.delay * 0.7, 0.05),
+            extract_text=not args.no_extract,
         )
 
     host_counts = Counter(urlparse(u).netloc for u in pdf_sources)
