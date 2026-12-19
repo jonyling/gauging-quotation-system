@@ -14,9 +14,9 @@ from app.core.config import get_settings
 settings = get_settings()
 
 app = FastAPI(
-    title="GA Proposal System API",
-    description="Gauging & Automation — multi-agent quotation backend",
-    version="0.1.0",
+    title="Gauging SI-OS API",
+    description="Gauging & Automation — SI-OS ontology-governed multi-agent quotation backend",
+    version="0.2.0",
 )
 
 app.add_middleware(
@@ -44,7 +44,7 @@ def startup_index_datasheets():
 @app.get("/")
 def root():
     return {
-        "service": "GA Proposal System",
+        "service": "Gauging SI-OS",
         "docs": "/docs",
         "health": "/api/health",
     }

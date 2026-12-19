@@ -18,6 +18,7 @@ numpy>=1.26.0
 pandas>=2.2.0
 openpyxl>=3.1.0
 pypdf>=5.1.0
+# Optional for semantic embeddings; RAGService falls back to fast cached keyword search if unavailable
 sentence-transformers>=3.3.0
 
 # PDF proposals

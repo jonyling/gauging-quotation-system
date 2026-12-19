@@ -21,7 +21,7 @@ def get_quote_orchestrator() -> QuoteOrchestrator:
     return QuoteOrchestrator(get_settings())
 
 
-@router.get("/health")
+@router.get("/health", response_model=HealthResponse)
 def health(
     settings=Depends(get_settings_dep),
     rag: RAGService = Depends(get_rag_service),

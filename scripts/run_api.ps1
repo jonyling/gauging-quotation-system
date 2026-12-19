@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
 Write-Host "Checking dependencies..."
-python -c "import fastapi, uvicorn, reportlab, sentence_transformers" 2>$null
+python -c "import fastapi, uvicorn, reportlab, pydantic_settings, pandas, yaml" 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Installing requirements.txt..."
     pip install -r requirements.txt

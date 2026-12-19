@@ -88,8 +88,14 @@ Every phase of building G&A's SI-OS deliberately practices specific skills on re
 
 ---
 
-## Up Next — Day 3 Plan
-**Build:** **Output Verification, Acceptance Criteria & Live UI/Datasheet Grounding**
-1. Surface the new `OntologyGovernanceReport` (routing badge, GP floor alert, physics warnings, Outdoor Sales Brief Card, cross-sell hooks) directly in [`main.py`](../main.py) (Streamlit UI).
-2. Add a **Datasheet Citation & Verification Harness** (`VER-01` through `VER-05`) that checks whether every recommended SKU has real datasheet evidence and zero hallucinated specs.
+## Day 3 Progress — Live Dark Mode Cockpit, RAG/Pricing Hardening & Polite Crawler
+
+### Shipped in Code
+- [x] Surfaced `OntologyGovernanceReport` (native Dark Mode KPI cards for routing, GP floor, Tier 2/3 data isolation, and release status; physics quarantine alerts; catalog coverage gap banner; 7-point Outdoor Sales Brief Card; Engineering Clarifications; cross-sell & moats; watermarked draft PDF path) directly in [`main.py`](../main.py) + [`.streamlit/config.toml`](../.streamlit/config.toml).
+- [x] Hardened RAG & Pricing: added fast cached stopword-filtered keyword-search fallback in [`app/services/rag.py`](../app/services/rag.py), fixed `PD8-*` / `PROTEX-MAX` code collisions and non-product doc filtering, added pre-pricing physics SKU quarantine + catalog coverage gap detection in [`app/services/ontology_engine.py`](../app/services/ontology_engine.py), and enforced zero-as-TBD & deduplication in [`app/services/pricing.py`](../app/services/pricing.py) (verified in [`tests/test_ontology_day2.py`](../tests/test_ontology_day2.py)).
+- [x] Added polite, resumable async crawler [`scripts/crawl_ga_home_datasheets.py`](../scripts/crawl_ga_home_datasheets.py) with depth cap, loop protection, checkpointing, and rate-limit circuit breaker.
+
+### Remaining for Day 3
+1. Add a **Datasheet Citation & Verification Harness** (`VER-01` through `VER-05`) that checks whether every recommended SKU has real datasheet evidence and zero hallucinated specs.
+2. Close key datasheet catalog gaps (Coriolis / Oval Wheel / Siemens SITRANS) and add a one-click PDF download button in [`main.py`](../main.py).
 3. **Skills Focus for Day 3:** `Define acceptance criteria` + `Review AI reasoning` + `Diagnose AI errors` (AI Fluency) paired with `Calibrate trust in AI` + `Own AI-assisted outcomes` (AI Thinking).
