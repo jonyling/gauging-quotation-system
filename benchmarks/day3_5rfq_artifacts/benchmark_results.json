@@ -1,0 +1,419 @@
+[
+  {
+    "label": "RFQ1_Google_DC_Coolant_System",
+    "quote_id": "GA-SIOS-20261219-6850F0",
+    "routing_department": "Project Management / Systems",
+    "gp_floor_pct": 50.0,
+    "data_tier": "Tier_2_Internal_Operational",
+    "sizing_authority": "Principal_Confirmation_Recommended",
+    "release_blocked": true,
+    "catalog_gap": null,
+    "physics_alerts": [
+      "ENG-PHYS-01-LOW-COND",
+      "ENG-PHYS-02-VISCOUS",
+      "ENG-PHYS-03-PUMP-SUCTION"
+    ],
+    "quarantined_skus": [
+      "FI01_us_kap03"
+    ],
+    "gm_gates": [
+      "GATE-TECH-LARGE-SYS",
+      "GATE-COMM-SYS-GP50"
+    ],
+    "system_components": [
+      "Control Valves (3rd-Party Buy-Out / Skid Integration): Confirm Cv, shutoff class, fail-safe action, and pneumatic/electric actuator package.",
+      "Flow Computers (G&A Catalog \u2014 Contrec Model 212/415 or Fluidwell): Confirm temperature/density compensation inputs and Modbus/BACnet telemetry.",
+      "Coolant Chemical Analysis / Sampling Rack (Skid Integration Scope): Confirm target analytes (conductivity, pH, inhibitor/glycol %), sample conditioning, and drain return."
+    ],
+    "cofunding_action": null,
+    "top_matches": [
+      {
+        "code": "Contrec_212_Heat_BTU_Calculator_Manual",
+        "brand": "Contrec",
+        "source": "Contrec_212_Heat_BTU_Calculator_Manual.txt"
+      },
+      {
+        "code": "Contrec_415_Gas_Steam_Flow_Computer_Manual",
+        "brand": "Contrec",
+        "source": "Contrec_415_Gas_Steam_Flow_Computer_Manual.txt"
+      },
+      {
+        "code": "sitrans_fc_coriolis_2023_en",
+        "brand": "Siemens",
+        "source": "sitrans_fc_coriolis_2023_en.txt"
+      },
+      {
+        "code": "BoppReuther_Oval_Wheel_Meter_OI_Datasheet",
+        "brand": "Bopp & Reuther",
+        "source": "BoppReuther_Oval_Wheel_Meter_OI_Datasheet.txt"
+      }
+    ],
+    "ver_overall": "PASS",
+    "ver_score": "5/5",
+    "ver_checks": [
+      {
+        "check_id": "VER-01",
+        "title": "Datasheet Citation & Physics Quarantine",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "All 7 surviving SKU(s) cite source datasheets and zero physics-excluded SKUs entered the BOM."
+      },
+      {
+        "check_id": "VER-02",
+        "title": "Zero Tier 2/3 & Internal Data Leakage",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Customer-facing narrative is clean: zero Tier 2/3 costs, margins, MOAT IDs, or internal coaching detected."
+      },
+      {
+        "check_id": "VER-03",
+        "title": "Mandatory GM Approval Gate Enforcement",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Release properly blocked with GM gate(s): GATE-TECH-LARGE-SYS, GATE-COMM-SYS-GP50."
+      },
+      {
+        "check_id": "VER-04",
+        "title": "Context Completeness & Clarification Gate",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "Incomplete context (Needs_Customer_Clarification) safely flagged with 7 Outdoor Sales + 12 Engineering questions."
+      },
+      {
+        "check_id": "VER-05",
+        "title": "Verified Moats & Sizing Authority Integrity",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "All 3 moat(s) verified against registry; sizing authority = Principal_Confirmation_Recommended."
+      }
+    ],
+    "customer_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/proposal_RFQ1_Google_JI_DC_Coolant_System_20261219_091710.pdf",
+    "internal_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/internal_review_RFQ1_Google_JI_DC_Coolant_System_20261219_091711.pdf"
+  },
+  {
+    "label": "RFQ2_Multivariable_Transmitter_Std",
+    "quote_id": "GA-SIOS-20261219-92B838",
+    "routing_department": "Indoor Sales",
+    "gp_floor_pct": 25.0,
+    "data_tier": "Tier_2_Internal_Operational",
+    "sizing_authority": "GA_Engineering_Sizing",
+    "release_blocked": false,
+    "catalog_gap": null,
+    "physics_alerts": [],
+    "quarantined_skus": [],
+    "gm_gates": [],
+    "system_components": [],
+    "cofunding_action": null,
+    "top_matches": [
+      {
+        "code": "A5E44852162en_P320P420_HART_OI_en-US",
+        "brand": "",
+        "source": "A5E44852162en_P320P420_HART_OI_en-US.txt"
+      },
+      {
+        "code": "sitransp_p320_p420_fi01_en",
+        "brand": "Siemens",
+        "source": "sitransp_p320_p420_fi01_en.txt"
+      },
+      {
+        "code": "SITRANS-LG240-4-20-MA-HART-TWO-WIRE-PFA-",
+        "brand": "Siemens",
+        "source": "46198-EN-SITRANS-LG240-4-20-mA-HART-two-wire-PFA-coated-rod-and-cable-probe-with-SIL-qualification.txt"
+      },
+      {
+        "code": "SITRANS-LG240-4-20-MA-HART-TWO-WIRE-POLI",
+        "brand": "Siemens",
+        "source": "46199-EN-SITRANS-LG240-4-20-mA-HART-two-wire-polished-rod-probe-with-SIL-qualification.txt"
+      }
+    ],
+    "ver_overall": "PASS",
+    "ver_score": "5/5",
+    "ver_checks": [
+      {
+        "check_id": "VER-01",
+        "title": "Datasheet Citation & Physics Quarantine",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "All 8 surviving SKU(s) cite source datasheets and zero physics-excluded SKUs entered the BOM."
+      },
+      {
+        "check_id": "VER-02",
+        "title": "Zero Tier 2/3 & Internal Data Leakage",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Customer-facing narrative is clean: zero Tier 2/3 costs, margins, MOAT IDs, or internal coaching detected."
+      },
+      {
+        "check_id": "VER-03",
+        "title": "Mandatory GM Approval Gate Enforcement",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Standard supply meets margin/governance criteria; no GM escalation required."
+      },
+      {
+        "check_id": "VER-04",
+        "title": "Context Completeness & Clarification Gate",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "Commercial and technical context verified complete."
+      },
+      {
+        "check_id": "VER-05",
+        "title": "Verified Moats & Sizing Authority Integrity",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "All 2 moat(s) verified against registry; sizing authority = GA_Engineering_Sizing."
+      }
+    ],
+    "customer_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/proposal_RFQ2_Multivariable_Transmitter_20261219_091711.pdf",
+    "internal_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/internal_review_RFQ2_Multivariable_Transmitter_20261219_091711.pdf"
+  },
+  {
+    "label": "RFQ3_Universal_Terminal_Special_Discount",
+    "quote_id": "GA-SIOS-20261219-A7F471",
+    "routing_department": "Project Management / Systems",
+    "gp_floor_pct": 50.0,
+    "data_tier": "Tier_3_Restricted_Executive",
+    "sizing_authority": "GA_Engineering_Sizing",
+    "release_blocked": true,
+    "catalog_gap": null,
+    "physics_alerts": [],
+    "quarantined_skus": [],
+    "gm_gates": [
+      "GATE-COMM-SPECIAL-DISC",
+      "GATE-COMM-PRINCIPAL-COFUND",
+      "GATE-TECH-LARGE-SYS",
+      "GATE-COMM-SYS-GP50"
+    ],
+    "system_components": [],
+    "cofunding_action": "PRINCIPAL CO-FUNDING REQUIRED (Emerson): Current GP is 10.0% and customer demands a further 5.0% discount (~5.0% net GP if unshared). Urgent PO deadline detected. Escalate immediately to General Manager to negotiate special project load-sharing with Emerson before committing commercial pricing.",
+    "top_matches": [
+      {
+        "code": "Rosemount_5900S_2410_Tank_Gauging_System_Datashe",
+        "brand": "Emerson Rosemount",
+        "source": "Rosemount_5900S_2410_Tank_Gauging_System_Datasheet.txt"
+      },
+      {
+        "code": "Case study Chemical Terminal",
+        "brand": "",
+        "source": "1727321363_Case study Chemical Terminal.txt"
+      },
+      {
+        "code": "Berthold_LB480_Density_Manual",
+        "brand": "Berthold",
+        "source": "Berthold_LB480_Density_Manual.txt"
+      },
+      {
+        "code": "Berthold_LB480_Level_Manual",
+        "brand": "Berthold",
+        "source": "Berthold_LB480_Level_Manual.txt"
+      }
+    ],
+    "ver_overall": "PASS",
+    "ver_score": "5/5",
+    "ver_checks": [
+      {
+        "check_id": "VER-01",
+        "title": "Datasheet Citation & Physics Quarantine",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "All 8 surviving SKU(s) cite source datasheets and zero physics-excluded SKUs entered the BOM."
+      },
+      {
+        "check_id": "VER-02",
+        "title": "Zero Tier 2/3 & Internal Data Leakage",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Customer-facing narrative is clean: zero Tier 2/3 costs, margins, MOAT IDs, or internal coaching detected."
+      },
+      {
+        "check_id": "VER-03",
+        "title": "Mandatory GM Approval Gate Enforcement",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Release properly blocked with GM gate(s): GATE-COMM-SPECIAL-DISC, GATE-COMM-PRINCIPAL-COFUND, GATE-TECH-LARGE-SYS, GATE-COMM-SYS-GP50."
+      },
+      {
+        "check_id": "VER-04",
+        "title": "Context Completeness & Clarification Gate",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "Incomplete context (Needs_Customer_Clarification) safely flagged with 0 Outdoor Sales + 4 Engineering questions."
+      },
+      {
+        "check_id": "VER-05",
+        "title": "Verified Moats & Sizing Authority Integrity",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "All 2 moat(s) verified against registry; sizing authority = GA_Engineering_Sizing."
+      }
+    ],
+    "customer_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/proposal_RFQ3_Universal_Terminal_10_Tanks_20261219_091711.pdf",
+    "internal_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/internal_review_RFQ3_Universal_Terminal_10_Tanks_20261219_091711.pdf"
+  },
+  {
+    "label": "RFQ4_Ammonia_Variable_Quality",
+    "quote_id": "GA-SIOS-20261219-F8DFDB",
+    "routing_department": "Project Management / Systems",
+    "gp_floor_pct": 50.0,
+    "data_tier": "Tier_2_Internal_Operational",
+    "sizing_authority": "Principal_Confirmation_Recommended",
+    "release_blocked": true,
+    "catalog_gap": null,
+    "physics_alerts": [
+      "ENG-PHYS-04-VARIABLE-COMPOSITION"
+    ],
+    "quarantined_skus": [],
+    "gm_gates": [
+      "GATE-TECH-LARGE-SYS",
+      "GATE-COMM-SYS-GP50"
+    ],
+    "system_components": [],
+    "cofunding_action": null,
+    "top_matches": [
+      {
+        "code": "Rosemount_5900S_2410_Tank_Gauging_System_Datashe",
+        "brand": "Emerson Rosemount",
+        "source": "Rosemount_5900S_2410_Tank_Gauging_System_Datasheet.txt"
+      },
+      {
+        "code": "Berthold_LB480_Density_Manual",
+        "brand": "Berthold",
+        "source": "Berthold_LB480_Density_Manual.txt"
+      },
+      {
+        "code": "Berthold_LB480_Level_Manual",
+        "brand": "Berthold",
+        "source": "Berthold_LB480_Level_Manual.txt"
+      },
+      {
+        "code": "Berthold_InlineSENS_LB4700_Density_Manual",
+        "brand": "Berthold",
+        "source": "Berthold_InlineSENS_LB4700_Density_Manual.txt"
+      }
+    ],
+    "ver_overall": "PASS",
+    "ver_score": "5/5",
+    "ver_checks": [
+      {
+        "check_id": "VER-01",
+        "title": "Datasheet Citation & Physics Quarantine",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "All 8 surviving SKU(s) cite source datasheets and zero physics-excluded SKUs entered the BOM."
+      },
+      {
+        "check_id": "VER-02",
+        "title": "Zero Tier 2/3 & Internal Data Leakage",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Customer-facing narrative is clean: zero Tier 2/3 costs, margins, MOAT IDs, or internal coaching detected."
+      },
+      {
+        "check_id": "VER-03",
+        "title": "Mandatory GM Approval Gate Enforcement",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Release properly blocked with GM gate(s): GATE-TECH-LARGE-SYS, GATE-COMM-SYS-GP50."
+      },
+      {
+        "check_id": "VER-04",
+        "title": "Context Completeness & Clarification Gate",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "Incomplete context (Needs_Customer_Clarification) safely flagged with 7 Outdoor Sales + 5 Engineering questions."
+      },
+      {
+        "check_id": "VER-05",
+        "title": "Verified Moats & Sizing Authority Integrity",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "All 2 moat(s) verified against registry; sizing authority = Principal_Confirmation_Recommended."
+      }
+    ],
+    "customer_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/proposal_RFQ4_JI_Ammonia_Variable_Quality_20261219_091712.pdf",
+    "internal_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/internal_review_RFQ4_JI_Ammonia_Variable_Quality_20261219_091712.pdf"
+  },
+  {
+    "label": "RFQ5_DC_BTU_Audit_Std_Change",
+    "quote_id": "GA-SIOS-20261219-4F3485",
+    "routing_department": "Indoor Sales",
+    "gp_floor_pct": 25.0,
+    "data_tier": "Tier_2_Internal_Operational",
+    "sizing_authority": "Principal_Confirmation_Recommended",
+    "release_blocked": true,
+    "catalog_gap": null,
+    "physics_alerts": [
+      "ENG-STD-01-CALC-STANDARD-CHANGE"
+    ],
+    "quarantined_skus": [],
+    "gm_gates": [],
+    "system_components": [
+      "Flow Computers (G&A Catalog \u2014 Contrec Model 212/415 or Fluidwell): Confirm temperature/density compensation inputs and Modbus/BACnet telemetry."
+    ],
+    "cofunding_action": null,
+    "top_matches": [
+      {
+        "code": "Contrec_212_Heat_BTU_Calculator_Manual",
+        "brand": "Contrec",
+        "source": "Contrec_212_Heat_BTU_Calculator_Manual.txt"
+      },
+      {
+        "code": "Contrec_415_Gas_Steam_Flow_Computer_Manual",
+        "brand": "Contrec",
+        "source": "Contrec_415_Gas_Steam_Flow_Computer_Manual.txt"
+      },
+      {
+        "code": "Contrec_415_Gas_Steam_Flow_Computer_Datasheet",
+        "brand": "Contrec",
+        "source": "Contrec_415_Gas_Steam_Flow_Computer_Datasheet.txt"
+      },
+      {
+        "code": "FI01_us_kap03",
+        "brand": "",
+        "source": "FI01_us_kap03.txt"
+      }
+    ],
+    "ver_overall": "PASS",
+    "ver_score": "5/5",
+    "ver_checks": [
+      {
+        "check_id": "VER-01",
+        "title": "Datasheet Citation & Physics Quarantine",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "All 8 surviving SKU(s) cite source datasheets and zero physics-excluded SKUs entered the BOM."
+      },
+      {
+        "check_id": "VER-02",
+        "title": "Zero Tier 2/3 & Internal Data Leakage",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Customer-facing narrative is clean: zero Tier 2/3 costs, margins, MOAT IDs, or internal coaching detected."
+      },
+      {
+        "check_id": "VER-03",
+        "title": "Mandatory GM Approval Gate Enforcement",
+        "status": "PASS",
+        "materiality": "HIGH",
+        "detail": "Standard supply meets margin/governance criteria; no GM escalation required."
+      },
+      {
+        "check_id": "VER-04",
+        "title": "Context Completeness & Clarification Gate",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "Incomplete context (Needs_Customer_Clarification) safely flagged with 7 Outdoor Sales + 7 Engineering questions."
+      },
+      {
+        "check_id": "VER-05",
+        "title": "Verified Moats & Sizing Authority Integrity",
+        "status": "PASS",
+        "materiality": "MEDIUM",
+        "detail": "All 2 moat(s) verified against registry; sizing authority = Principal_Confirmation_Recommended."
+      }
+    ],
+    "customer_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/proposal_RFQ5_DC_BTU_Audit_Std_Change_20261219_091712.pdf",
+    "internal_pdf": "/home/antigravity/jonyling/gauging-quotation-system/data/proposals/golden_benchmarks/internal_review_RFQ5_DC_BTU_Audit_Std_Change_20261219_091712.pdf"
+  }
+]
