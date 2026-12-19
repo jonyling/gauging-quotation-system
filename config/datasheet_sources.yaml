@@ -29,22 +29,56 @@ seed_urls:
   - https://www.gauging.com.sg/weblinks/PD743%20Sabre%20T%20Manual.pdf
   - https://www.gauging.com.sg/weblinks/Fluidwell/ACCESSORIES-DATA-EN-V2507.pdf
   - "https://www.gauging.com.sg/weblinks/G&A Brochure_2024.pdf"
+  - https://www.gauging.com.sg/weblinks/300_Series_Mechanical_Compact_SPDT_with_Adjustable_Hysteresis_Datasheet.pdf
+  - https://www.gauging.com.sg/weblinks/400_500_Series_Datasheet.pdf
+  - https://www.gauging.com.sg/weblinks/402_502_Series_Datasheet.pdf
+  - https://www.gauging.com.sg/weblinks/600_700_Series_Datasheet.pdf
 
-# Principal fallback: public document landing pages (manual curation).
-# Full auto-scrape of principal sites is unreliable (login, JS, robots).
-# Add direct PDF URLs under known_pdfs when you find them.
+# Principal curated direct PDFs (verified public links aligned to G&A's 4 strategic pillars).
 principals:
   siemens:
     brand_names: [Siemens, SITRANS, SIPART, SIWAREX]
     portal_url: https://www.siemens.com/global/en/products/automation/process-instrumentation.html
     known_pdfs: []
+  bopp_reuther:
+    brand_names: [Bopp & Reuther, Oval Wheel, Flowal, FMD]
+    portal_url: https://www.bopp-reuther.com/
+    known_pdfs:
+      - https://www.bopp-reuther.com/wp-content/uploads/Data_Sheet_Oval_Wheel_Meter_OI.pdf
+      - https://www.bopp-reuther.com/wp-content/uploads/Data_Sheet_Oval_Wheel_Meter_OaP.pdf
+      - https://www.bopp-reuther.com/wp-content/uploads/Data-Sheet_Oval_Wheel_Meter_Flowal_Plus_OR_OF.pdf
+      - https://www.bopp-reuther.com/wp-content/uploads/Data_Sheet_FMD.pdf
+      - https://www.bopp-reuther.com/wp-content/uploads/Product_Information2026_current.pdf
+  berthold:
+    brand_names: [Berthold, SENSseries, DuoSeries, LB 480, LB 470, LB 472, InlineSENS]
+    portal_url: https://www.berthold.com/
+    known_pdfs:
+      - https://www.berthold.com/fileadmin/DownloadsUnprotected/manuals/en_LB480-Density_Manual_54733-30BA2D_06.pdf
+      - https://www.berthold.com/fileadmin/DownloadsUnprotected/manuals/en_LB480-Level_Manual_54733-10BA2L_06.pdf
+      - https://www.berthold.com/fileadmin/DownloadsUnprotected/manuals/en_LB470_Manual_56925BA2_04.pdf
+      - https://www.berthold.com/fileadmin/DownloadsUnprotected/manuals/en_LB472_Manual_56925-2BA2_03.pdf
+      - https://www.berthold.com/fileadmin/DownloadsUnprotected/manuals/en_InlineSENS_manual__56926-5BA2_00.PDF
+  contrec:
+    brand_names: [Contrec, Model 212, Model 415, Heat Calculator, BTU]
+    portal_url: https://www.contrec.co.uk/
+    known_pdfs:
+      - https://ableinstruments.com/uploads/2016/04/contrec-212-manual.pdf
+      - https://ableinstruments.com/uploads/2016/05/415-m-v3-manual.pdf
+      - https://www.insatech.com/media/y5bb2kz5/contrec-415-gas-og-damp-computer-datasheet.pdf
+  emerson_rosemount:
+    brand_names: [Rosemount, Emerson, TankRadar, TankMaster, 5900S, 2410]
+    portal_url: https://www.emerson.com/en-us/automation/measurement-instrumentation
+    known_pdfs:
+      - https://valvesandmeters.com/wp-content/uploads/2022/03/Rosemount-Tank-Gauging-System-Data-Sheet.pdf
+  hitrol:
+    brand_names: [Hitrol, HQM, HTM-30N]
+    portal_url: https://www.hitrol.com/
+    known_pdfs:
+      - http://www.hitrol.com/files/products/398965.pdf
+      - http://www.hitrol.com/files/products/416763.pdf
   precision_digital:
     brand_names: [Precision Digital, ProtEX, PD6928, ConsoliDator]
     portal_url: https://www.predig.com/
-    known_pdfs: []
-  emerson_rosemount:
-    brand_names: [Rosemount, Emerson, TankRadar, TankMaster]
-    portal_url: https://www.emerson.com/en-us/automation/measurement-instrumentation
     known_pdfs: []
   supmea:
     brand_names: [SUP, Supmea]
