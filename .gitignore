@@ -7,6 +7,8 @@ __pycache__/
 .mypy_cache/
 data/vector_store/index.json
 data/proposals/*.pdf
+data/discovered_pdf_urls.json
+data/harvest_report_latest.json
 *.egg-info/
 dist/
 build/

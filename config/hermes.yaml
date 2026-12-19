@@ -1,4 +1,4 @@
-# Hermes Agent integration for GA Proposal System
+# Hermes Agent integration for Gauging SI-OS (gauging-sios)
 # Docs: https://github.com/NousResearch/hermes-agent
 #
 # When HERMES_ENABLED=true and hermes-agent is installed, the orchestrator
@@ -13,7 +13,7 @@ hermes:
   skip_memory: true
   skip_context_files: true
   ephemeral_system_prompt: |
-    You are part of the Gauging & Automation (Singapore) quotation system.
+    You are part of the Gauging & Automation (Singapore) SI-OS quotation system.
     Focus on process instrumentation: flow, level, pressure, temperature,
     tank gauging, and analyzers. Be precise, cite product codes when known,
     and prefer datasheet-backed recommendations.

@@ -157,7 +157,7 @@ engineering_physics_guardrails:
   - rule_id: ENG-PHYS-01-LOW-COND
     name: "Low Conductivity Fluid — Exclude Electromagnetic (Magflow) Meters"
     trigger_keywords: ["low conductivity", "non-conductive", "dielectric", "deionized", "glycol coolant", "synthetic coolant"]
-    excluded_technologies: ["electromagnetic", "magflow", "mag 5100", "mag 1100", "mag 3100"]
+    excluded_technologies: ["electromagnetic", "magflow", "mag 5100", "mag 1100", "mag 3100", "magmeter"]
     recommended_technologies: ["Coriolis Mass Flow (e.g., Siemens SITRANS FC / Sensia / Bopp & Reuther)", "Positive Displacement / Oval Wheel (e.g., Bopp & Reuther)"]
     warning_message: >
       Low-conductivity fluid detected: DO NOT quote Electromagnetic (Magflow) flow meters
@@ -177,6 +177,10 @@ engineering_physics_guardrails:
   - rule_id: ENG-PHYS-03-PUMP-SUCTION
     name: "Pre-Pump (Suction Side) Installation — Critical NPSH & Cavitation Risk"
     trigger_keywords: ["before the pumping station", "before pump", "upstream of pump", "pump suction", "suction side", "inlet of pump"]
+    excluded_technologies: []
+    recommended_technologies:
+      - "Evaluate relocating meter to pump DISCHARGE side"
+      - "If suction-side is mandatory, size Coriolis/PD specifically for ultra-low dP vs NPSHa"
     warning_message: >
       CRITICAL HYDRAULIC RISK (Suction Side of Pump): Installing a flow meter (especially
       Coriolis or Positive Displacement on a viscous fluid) upstream of a pumping station
@@ -231,7 +235,7 @@ output_verification_acceptance_criteria:
   - id: VER-02
     check: "No Tier 2/Tier 3 cost, discount %, or GP% figure appears anywhere in customer-facing proposal text or PDF."
   - id: VER-03
-    check: "If GP < 25% or Large Project/System flag is true, GM approval status is explicitly recorded before release."
+    check: "If Standard Supply GP < 25%, Systems Project GP < 50%, Special Project Discount (Tier 3), or Large Project/System flag is true, GM approval status is explicitly recorded before release."
   - id: VER-04
     check: "Commercial context from Outdoor Sales is captured, or missing context is visibly flagged with clarifying questions."
   - id: VER-05

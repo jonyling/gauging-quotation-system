@@ -29,7 +29,7 @@ def harvest_datasheets(
     settings: Settings = Depends(get_settings_dep),
 ):
     """
-    Download datasheets from Gauging website into data/datasheets/downloaded_pdf/.
+    Download datasheets from Gauging website into data/datasheets/.
     Extracts .txt for RAG when extract_text=true. Rebuilds vector index when reindex=true.
     """
     agent = DatasheetHarvestAgent(settings, GrokClient(settings))

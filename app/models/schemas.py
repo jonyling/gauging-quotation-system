@@ -156,3 +156,5 @@ class HealthResponse(BaseModel):
     hermes_enabled: bool
     datasheet_count: int
     price_list_count: int
+    rag_index_stale: bool = False
+    rag_chunks_indexed: int = 0

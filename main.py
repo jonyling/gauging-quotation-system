@@ -1,5 +1,5 @@
 """
-Streamlit frontend — chat-style RFQ intake and draft quote display.
+Streamlit frontend — Dark Mode SI-OS Governance & Quotation Cockpit.
 
 Run with:
   streamlit run main.py
@@ -21,14 +21,14 @@ load_dotenv()
 API_BASE = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 st.set_page_config(
-    page_title="GA Proposal Assistant",
+    page_title="Gauging SI-OS",
     page_icon="📋",
     layout="wide",
 )
 
-st.title("Gauging & Automation — Proposal Assistant")
+st.title("Gauging & Automation — SI-OS Governance & Quotation Cockpit")
 st.caption(
-    "Internal quotation tool · Flow · Level · Pressure · Temperature · Tank Gauging"
+    "Ontology-governed RFQ-to-Quote · Flow · Level · Pressure · Temperature · Tank Gauging"
 )
 
 # Session state for chat history
